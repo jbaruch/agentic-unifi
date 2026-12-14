@@ -10,9 +10,9 @@ usage() {
 }
 
 capture_secret() (
-    set +x
+    set +ax  # no tracing, no allexport: the secret must never reach child environments
     umask 077
-    unset secret  # drop any inherited export so the value never reaches child environments
+    unset secret  # drop any inherited export attribute
     if [[ ! -t 0 ]]; then
         echo "Open a terminal to enter the secret." >&2
         exit 1
