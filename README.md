@@ -13,3 +13,13 @@ acr install 'github:<owner>/agentic-unifi@<tag>' --agent '<agent>'
 ```
 
 Complete the [one-time MCP and SSH setup](skills/unifi-network/references/setup.md) for your agent.
+
+## How to use
+
+| Skill | Ask your agent |
+|---|---|
+| `unifi-network` | “Which AP is my laptop using?” |
+| `unifi-network-health` | “What’s wrong with my network and how do I fix it?” |
+| `unifi-network-upgrade` | “How do I improve my network?” |
+
+The health sweep and upgrade advisor run read-only until you choose fixes. The advisor lists free changes before purchases and estimates gains from measured links.
