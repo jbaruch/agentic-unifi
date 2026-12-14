@@ -12,11 +12,11 @@ A Markdown file whose first line is `<!-- unifi-notebook schema_version=1 -->`, 
 
 ## Reader
 
-- Accept file marker version 1 and version 1 records. An unstamped bullet is no usable prior state until unifi-network migrates it.
+- Accept file marker version 1 and version 1 records. An unstamped bullet is no usable prior state until unifi-network migrates it. Report such bullets as unmigrated and do not rely on them.
 - For a higher file or record version, report it as unavailable, stop and ask how to proceed.
 - Treat a file without the marker as a legacy free-form notebook. Use it read-only, offer to add the marker and sections, and never rewrite it unasked.
 
 ## Writer
 
-- Before reading or appending, unifi-network migrates each unstamped dated bullet in a marked notebook by adding the `[schema_version=1]` prefix. It leaves the bullet's text unchanged.
-- Append only version 1 records under the matching section, including resolution entries. Leave existing records and user text untouched.
+- Migrate only as part of a write the user already approved, and only after the Reader version checks pass. Then add the `[schema_version=1]` prefix to each unstamped dated bullet in the marked notebook, leaving its text unchanged.
+- Append only version 1 records under the matching section, including resolution entries. Apart from that prefix, leave existing records and user text untouched.
