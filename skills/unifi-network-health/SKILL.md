@@ -35,7 +35,7 @@ Process steps in order. Do not skip ahead.
 | Wired link | Rising errors, downshift or flaps | See field-notes 'Switch ports, PoE and wired aging'. |
 | WAN | Loss, latency, outage or failover | Pair failure and restoration per WAN. Report durations and site impact. Check monitor, priorities and ISP path. |
 | Firmware | Upgrade available or same-model version drift | Check deliberate pins and release compatibility. Schedule confirmed maintenance. |
-| Log noise | One key exceeds ~50% of events | Investigate the dominant event before calling it noise: group by policy and capture on an AP. Unanswered retries mean a rule blocks needed traffic (field notes). |
+| Log noise | One key exceeds ~50% of events | Investigate the dominant event before calling it noise: group by policy and capture on an AP. Unanswered retries mean a rule blocks needed traffic (field-notes 'Packet capture and firewall policy'). |
 | WLAN mismatch | Legacy or 2.4-only clients on a WLAN meant for modern gear, or the reverse | Check notebook intent. Plan migration before enabling 802.11r, PMF Required or Minimum RSSI there. |
 | Unresolved client | Missing expected AP or VLAN match | Check stale mappings, private addresses and blocked records before correcting assignments. |
 
