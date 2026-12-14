@@ -161,14 +161,18 @@ def public_key(identity):
 
 def trust_device_key(ip, fingerprint, known_hosts):
     code, output, _ = ssh_tool("ssh-keyscan", "-t", "rsa", "-T", "5", ip)
-    fields = output.split()
+    lines = [line.split() for line in output.splitlines() if line and not line.startswith("#")]
+    fields = lines[0] if len(lines) == 1 else []
     if code or len(fields) != 3 or fields[:2] != [ip, "ssh-rsa"]:
         return "could not scan the device RSA host key", DEVICE_SSH + " Check device SSH reachability."
     try:
-        digest = hashlib.md5(base64.b64decode(fields[2], validate=True)).digest().hex(":")
+        blob = base64.b64decode(fields[2], validate=True)
     except ValueError:
-        return "could not fingerprint the device RSA host key", "Check the OpenSSH key scan and MD5 support."
-    if digest != fingerprint.lower():
+        return "could not fingerprint the device RSA host key", "Check the OpenSSH key scan."
+    # Controllers record the RSA key as MD5 colon hex or as OpenSSH-style SHA256:<base64>.
+    digests = {hashlib.md5(blob).digest().hex(":"),
+               "sha256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=").lower()}
+    if fingerprint.lower() not in digests:
         return ("device host key does not match the controller record",
                 "Verify before trusting. Use the field-notes MAC/address-churn check.")
     try:
@@ -194,7 +198,7 @@ def check_ssh(host, network):
         return
     inventory, settings = network
     device = next((item for item in sorted(inventory, key=lambda item: item.get("type") != "usw")
-                   if item.get("ip") and item.get("state") == 1
+                   if item.get("ip") and item.get("state") == 1 and item.get("type") not in ("udm", "ugw", "uxg")
                    and isinstance(item.get("x_ssh_hostkey_fingerprint"), str)
                    and item["x_ssh_hostkey_fingerprint"]), None)
     if device is None:

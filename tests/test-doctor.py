@@ -31,6 +31,8 @@ UNIFI_NETWORK_USERNAME = 'local-admin'
 DEVICE_IP = "192.0.2.2"
 HOST_KEY_BLOB = b"fixture RSA host key"
 HOST_KEY_LINE = f"{DEVICE_IP} ssh-rsa {base64.b64encode(HOST_KEY_BLOB).decode()}\n"
+# Real ssh-keyscan output also prints a banner comment on stdout.
+SCAN_OUTPUT = f"# {DEVICE_IP}:22 SSH-2.0-dropbear\n" + HOST_KEY_LINE
 FINGERPRINT = hashlib.md5(HOST_KEY_BLOB).digest().hex(":").upper()
 
 
@@ -160,7 +162,7 @@ class DoctorTests(unittest.TestCase):
         inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
         known_hosts.parent.mkdir()
         known_hosts.write_text(HOST_KEY_LINE)
-        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        key_tool.return_value = (0, SCAN_OUTPUT, "")
         results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
         key_tool.assert_called_once_with("ssh-keygen", "-F", DEVICE_IP)
@@ -176,7 +178,7 @@ class DoctorTests(unittest.TestCase):
         known_hosts.parent.mkdir()
         existing = "# existing entry without a trailing newline"
         known_hosts.write_text(existing)
-        key_tool.side_effect = [(1, "", ""), (0, HOST_KEY_LINE, "")]
+        key_tool.side_effect = [(1, "", ""), (0, SCAN_OUTPUT, "")]
         config, console, _ = ssh.side_effect
         responses = iter((config, console))
 
@@ -195,10 +197,18 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(key_tool.call_args_list, [call("ssh-keygen", "-F", DEVICE_IP),
                                                   call("ssh-keyscan", "-t", "rsa", "-T", "5", DEVICE_IP)])
 
+    def test_sha256_controller_fingerprint_is_accepted(self):
+        sha256 = "SHA256:" + base64.b64encode(hashlib.sha256(HOST_KEY_BLOB).digest()).decode().rstrip("=")
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(doctor, "ssh_tool", return_value=(0, SCAN_OUTPUT, "")):
+            known_hosts = Path(directory) / "known_hosts"
+            self.assertEqual(doctor.trust_device_key(DEVICE_IP, sha256, known_hosts), ("", ""))
+            self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
+
     def test_unknown_device_mismatch_fails_without_adding_key(self):
         inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
         inventory[2]["x_ssh_hostkey_fingerprint"] = ":".join(["00"] * 16)
-        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        key_tool.return_value = (0, SCAN_OUTPUT, "")
         results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1][:2], ("device SSH", "device host key does not match the controller record"))
         self.assertIn("MAC/address-churn", results[-1][2])
@@ -208,7 +218,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_first_verified_key_creates_known_hosts(self):
         inventory, settings, known_hosts, _, key_tool = self.device_ssh_fixture()
-        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        key_tool.return_value = (0, SCAN_OUTPUT, "")
         results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
         self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
@@ -233,7 +243,7 @@ class DoctorTests(unittest.TestCase):
     def test_verified_key_save_error_stops_before_device_ssh(self):
         inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
         known_hosts.mkdir(parents=True)
-        key_tool.side_effect = [(1, "", ""), (0, HOST_KEY_LINE, "")]
+        key_tool.side_effect = [(1, "", ""), (0, SCAN_OUTPUT, "")]
         results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1][:2], ("device SSH", "could not save the verified device host key"))
         self.assertTrue(results[-1][2])
