@@ -23,10 +23,6 @@ def watts(value, field):
     return Fraction(str(value))
 
 
-def json_number(value):
-    return value.numerator if value.denominator == 1 else float(value)
-
-
 def compute(data):
     loads = data.get("retained_loads_w")
     if not isinstance(loads, list):
@@ -35,8 +31,7 @@ def compute(data):
     replacement = watts(data.get("replacement_peak_w"), "replacement_peak_w")
     available = budget - sum(watts(load, "retained_loads_w") for load in loads)
     remaining = available - replacement
-    return {"available_w": json_number(available), "remaining_w": json_number(remaining),
-            "fits": remaining >= 0}
+    return {"available_w": float(available), "remaining_w": float(remaining), "fits": remaining >= 0}
 
 
 def main():

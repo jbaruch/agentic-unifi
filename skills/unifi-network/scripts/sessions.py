@@ -21,7 +21,6 @@ uptime_pct is null. Exit 0 on success; exit 2 with a message on stderr for inval
 import json
 import math
 import sys
-from bisect import bisect_right
 from itertools import pairwise
 
 
@@ -91,14 +90,12 @@ def parse_exclusions(items):
 
 
 def subtract(start, end, exclusions):
-    first = bisect_right(exclusions, start, key=lambda interval: interval[1])
-    for index in range(first, len(exclusions)):
-        excluded_start, excluded_end = exclusions[index]
-        if excluded_start >= end:
-            break
+    for excluded_start, excluded_end in exclusions:
+        if excluded_end <= start or excluded_start >= end:
+            continue
         if start < excluded_start:
             yield start, excluded_start
-        start = excluded_end
+        start = max(start, excluded_end)
     if start < end:
         yield start, end
 
@@ -109,7 +106,6 @@ def metrics(span, intervals):
     return {"span_s": span, "gaps": gaps, "gap_s": gap_s,
             "longest_gap_s": max((gap["seconds"] for gap in gaps), default=0),
             "uptime_pct": round(100 * (1 - gap_s / span), 4) if span > 0 else None, "sufficient": span > 0}
-
 
 
 def main():
