@@ -12,10 +12,11 @@ A Markdown file whose first line is `<!-- unifi-notebook schema_version=1 -->`, 
 
 ## Reader
 
-- Accept file marker version 1. Read each stamped version 1 record and each unstamped dated bullet as legacy version 0. Preserve the meaning of legacy records and leave them read-only.
+- Accept file marker version 1 and version 1 records. An unstamped bullet is no usable prior state until unifi-network migrates it.
 - For a higher file or record version, report it as unavailable, stop and ask how to proceed.
 - Treat a file without the marker as a legacy free-form notebook. Use it read-only, offer to add the marker and sections, and never rewrite it unasked.
 
 ## Writer
 
+- Before reading or appending, unifi-network migrates each unstamped dated bullet in a marked notebook by adding the `[schema_version=1]` prefix. It leaves the bullet's text unchanged.
 - Append only version 1 records under the matching section, including resolution entries. Leave existing records and user text untouched.
