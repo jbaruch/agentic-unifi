@@ -29,7 +29,7 @@ DEVICE_SSH = ("Open Network → Settings → System → Advanced → Device Auth
 INVALID = "AUTHENTICATION_FAILED_INVALID_CREDENTIALS"
 REENTER = ("Confirm the exact case-sensitive username in People and match UNIFI_NETWORK_USERNAME. "
            'Run in-pane.sh secret "<absolute password file>" "UniFi local admin password".')
-SSH = ("ssh", "-oBatchMode=yes", "-oConnectTimeout=5", "-oStrictHostKeyChecking=yes",
+SSH = ("ssh", "-oBatchMode=yes", "-oConnectTimeout=5", "-oStrictHostKeyChecking=accept-new",
        "-oUpdateHostKeys=no", "-oControlPath=none", "-oClearAllForwardings=yes",
        "-oPermitLocalCommand=no", "-oForwardAgent=no", "-T")
 
@@ -113,7 +113,7 @@ def ssh_result(stderr, *, device=False):
     if lower == "ssh unavailable":
         return "ssh executable unavailable", "Install OpenSSH and ensure ssh is on PATH."
     if "remote host identification has changed" in lower:
-        return "host key changed", "Verify the fingerprint, then run ssh-keygen -R <host>."
+        return "host key changed", "Often address churn: confirm the device's self-reported MAC matches the controller record, then run ssh-keygen -R <host>."
     if "host key verification failed" in lower:
         return "host key is untrusted", "Verify the fingerprint and approve the host key in an interactive SSH session."
     if "could not resolve hostname" in lower and not device:
