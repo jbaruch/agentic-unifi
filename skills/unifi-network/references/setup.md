@@ -4,7 +4,7 @@ Do this once from the machine that runs your agent. It needs network access to y
 
 ## Install uv
 
-Follow the [uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/) for your OS. Make sure the agent can find `uvx` on its PATH. If it cannot, use the absolute path to `uvx` in the `command` field below. The pinned MCP server requires Python 3.13 or later, which uv can install. [Package release](https://pypi.org/project/unifi-network-mcp/0.58.0/)
+Follow the [uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/) for your OS. Make sure the agent can find `uvx` on its PATH. If it cannot, use the absolute path to `uvx` in the `command` field below. The pinned MCP server requires Python 3.13 or later, which uv can install.
 
 ## Prepare credentials
 
@@ -68,12 +68,12 @@ TLS certificate verification is off by default. In the server’s `env`, set `UN
 Host unifi
     HostName unifi.example.lan
     User root
-    IdentityFile ~/.ssh/id_rsa
+    IdentityFile ~/.ssh/id_ed25519
 ```
 
 ## Smoke test
 
-1. Start a fresh agent session and ask it to call `unifi_list_devices`. Check that it returns the expected inventory. If the browser works but MCP returns HTTP 403, retry with only the local username and password file, then with only the key file if you configured a key. Restart the server after each config change and restore your original config after testing. A successful inventory call verifies read access.
+1. In a fresh agent session, ask the agent to call `unifi_list_devices` and check that it returns your inventory. On HTTP 403, see the known quirks in the skill.
 2. Run `ssh unifi ubnt-device-info`. Check that it returns console information without asking for the console SSH password. If your firmware lacks `ubnt-device-info`, use `ssh unifi` to verify key login. Check key login to each switch or AP you want the agent to reach.
 
 ## Warnings
@@ -81,4 +81,4 @@ Host unifi
 - Root SSH changes can break connectivity or brick hardware.
 - Provisioning can overwrite manual device changes.
 - Firmware upgrades can erase console SSH keys.
-- Local modifications may affect support or warranty. [Ubiquiti warranty](https://www.ui.com/support/warranty/)
+- Local modifications may affect support or warranty.
