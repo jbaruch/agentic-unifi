@@ -26,10 +26,11 @@ For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for im
 ## Step 3 — Choose a channel
 
 1. **MCP tools first.** Use `unifi_list_devices` for inventory and `unifi_get_mgmt_settings` for device SSH posture.
-2. **Private controller REST next.** The console is a single-page app backed by REST under `/proxy/network/api`, `/proxy/network/v2/api`, `/proxy/network/integration`, or `/api`. Check the [field notes](references/field-notes.md#controller-rest) for routes and session login with CSRF. Use an MCP raw-request tool if exposed. For unknown routes, ask the user once for the request method, path, and redacted payload from browser DevTools → Network, then call it directly.
-3. **SSH to the console or device** for gaps such as kernel logs, `tcpdump`, `nft list ruleset` or `iptables-save`, `mca-cli`, `ubnt-device-info`, and recovery. Availability varies by firmware. Diagnose and fix failed SSH before continuing SSH-dependent work. Never bypass broken SSH through the UI.
+2. **Private controller REST next.** The console is a single-page app backed by REST under `/proxy/network/api`, `/proxy/network/v2/api`, `/proxy/network/integration`, or `/api`. Check the [field notes](references/field-notes.md#controller-rest) for routes and session login with CSRF. Use an MCP raw-request tool if exposed. For unknown routes, follow the field-notes DevTools procedure.
+3. **SSH to the console or device** for gaps such as kernel logs, `tcpdump`, `nft list ruleset` or `iptables-save`, `mca-cli`, `ubnt-device-info`, and recovery. Availability varies by firmware. Never bypass broken SSH through the UI (see Step 1).
 4. **UI last.** State why no API or SSH path exists for the task before using it. Finish here if a required channel is still unavailable.
 
+- Do not use REST or SSH to route around an MCP denial or confirmation requirement; satisfy it or ask the user. Mutations follow the change steps.
 - Use the [field notes](references/field-notes.md) for task recipes.
 - Proceed to Step 4.
 
