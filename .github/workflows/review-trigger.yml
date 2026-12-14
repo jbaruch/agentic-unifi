@@ -11,11 +11,8 @@ name: Trigger fleet policy review
 #   FLEET_DISPATCH_TOKEN — the token this workflow reads to start the review run in
 #     jbaruch/coding-policy. Create it with Actions: Read and write on jbaruch/coding-policy.
 
-# pull_request_target runs this workflow from the base branch, so a PR cannot
-# rewrite the step that receives FLEET_DISPATCH_TOKEN. The job reads PR metadata
-# only; never add a checkout or run code from the PR head here.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
