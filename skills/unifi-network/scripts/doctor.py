@@ -135,7 +135,7 @@ def ssh_result(stderr, *, device=False):
 
 def ssh(*args):
     try:
-        result = subprocess.run([*SSH, *args], capture_output=True, errors="replace", timeout=9)
+        result = subprocess.run([*SSH, *args], check=False, capture_output=True, errors="replace", timeout=9)
     except (subprocess.TimeoutExpired, OSError) as error:
         return 1, "", "connection timed out" if isinstance(error, subprocess.TimeoutExpired) else "ssh unavailable"
     return result.returncode, result.stdout, result.stderr
