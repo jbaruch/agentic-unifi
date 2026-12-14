@@ -3,9 +3,8 @@
 
 Input (JSON on stdin):
   {"hops": [{"name": str, "rate_mbps": number > 0, "wireless": bool,
-             "proposed_mbps": number > 0 (optional; omit when unchanged)}],
-   "factors": [number in (0, 1]] (optional, default [0.5, 0.65])}
-A wireless hop's usable rate is its PHY rate times the factor; a wired hop is unchanged.
+             "proposed_mbps": number > 0 (optional; omit when unchanged)}]}
+A wireless hop's usable rate is its PHY rate times 0.5 or 0.65; a wired hop is unchanged.
 
 Output (JSON on stdout):
   {"schema_version": 1,
@@ -17,21 +16,30 @@ limiting_hops lists every hop tied at the minimum. headroom_pct = 100 * (propose
 Exit 0 on success; exit 2 with a message on stderr for invalid input.
 """
 import json
+import math
 import sys
 
-DEFAULT_FACTORS = [0.5, 0.65]
+FACTORS = (0.5, 0.65)
+
+
+def reject_constant(value):
+    raise ValueError(f"{value} is not a finite number")
 
 
 def number(value, what):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{what} must be a positive number")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"{what} must be finite")
+    if value <= 0:
+        raise ValueError(f"{what} must be a positive number")
     return value
 
 
 def limit(hops, key, factor):
     usable = [(hop["name"], (hop[key] * factor if hop["wireless"] else hop[key])) for hop in hops]
     ceiling = min(rate for _, rate in usable)
-    return {"limiting_hops": [name for name, rate in usable if rate == ceiling], "ceiling_mbps": round(ceiling, 1)}
+    return {"limiting_hops": [name for name, rate in usable if rate == ceiling], "ceiling_mbps": ceiling}
 
 
 def compute(data):
@@ -45,26 +53,24 @@ def compute(data):
         rate = number(hop.get("rate_mbps"), "rate_mbps")
         proposed = number(hop["proposed_mbps"], "proposed_mbps") if "proposed_mbps" in hop else rate
         parsed.append({"name": hop["name"], "wireless": hop["wireless"], "rate": rate, "proposed": proposed})
-    factors = data.get("factors", DEFAULT_FACTORS)
-    if not isinstance(factors, list) or not factors:
-        raise TypeError("factors must be a non-empty list")
     results = []
-    for factor in factors:
-        if number(factor, "factor") > 1:
-            raise ValueError("factor must be at most 1")
+    for factor in FACTORS:
         current, proposed = limit(parsed, "rate", factor), limit(parsed, "proposed", factor)
+        headroom_pct = 100 * (proposed["ceiling_mbps"] / current["ceiling_mbps"] - 1)
+        for path in (current, proposed):
+            path["ceiling_mbps"] = round(path["ceiling_mbps"], 1)
         results.append({"factor": factor, "current": current, "proposed": proposed,
-                        "headroom_pct": round(100 * (proposed["ceiling_mbps"] / current["ceiling_mbps"] - 1), 1)})
+                        "headroom_pct": round(headroom_pct, 1)})
     return {"schema_version": 1, "results": results}
 
 
 def main():
     try:
-        data = json.load(sys.stdin)
+        data = json.load(sys.stdin, parse_constant=reject_constant)
         if not isinstance(data, dict):
             raise TypeError("input must be a JSON object")
-        print(json.dumps(compute(data)))
-    except (ValueError, TypeError) as error:
+        print(json.dumps(compute(data), allow_nan=False))
+    except (ValueError, TypeError, ArithmeticError) as error:
         print(f"headroom.py: {error}", file=sys.stderr)
         return 2
     return 0

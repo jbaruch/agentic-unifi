@@ -21,7 +21,7 @@ PATH = {"hops": [
 
 
 class HeadroomTests(unittest.TestCase):
-    def test_default_factors_and_limiting_hop(self):
+    def test_fixed_factors_and_limiting_hop(self):
         low, high = headroom.compute(PATH)["results"]
         self.assertEqual(low["current"], {"limiting_hops": ["mesh"], "ceiling_mbps": 200})
         self.assertEqual(low["proposed"], low["current"])
@@ -29,28 +29,50 @@ class HeadroomTests(unittest.TestCase):
 
     def test_wired_cap_and_headroom(self):
         data = {"hops": [{"name": "ap", "rate_mbps": 600, "wireless": True, "proposed_mbps": 1200},
-                         {"name": "uplink", "rate_mbps": 1000, "wireless": False}], "factors": [0.5]}
-        (result,) = headroom.compute(data)["results"]
+                         {"name": "uplink", "rate_mbps": 1000, "wireless": False}]}
+        result = headroom.compute(data)["results"][0]
         self.assertEqual(result["current"], {"limiting_hops": ["ap"], "ceiling_mbps": 300})
         self.assertEqual(result["proposed"], {"limiting_hops": ["ap"], "ceiling_mbps": 600})
         self.assertEqual(result["headroom_pct"], 100)
         data["hops"][0]["proposed_mbps"] = 4000
-        (result,) = headroom.compute(data)["results"]
+        result = headroom.compute(data)["results"][0]
         self.assertEqual(result["proposed"], {"limiting_hops": ["uplink"], "ceiling_mbps": 1000})
 
-    def test_ties_are_reported(self):
-        data = {"hops": [{"name": "a", "rate_mbps": 1000, "wireless": False},
-                         {"name": "b", "rate_mbps": 1000, "wireless": False}], "factors": [0.5]}
-        self.assertEqual(headroom.compute(data)["results"][0]["current"]["limiting_hops"], ["a", "b"])
+    def test_tied_hops_can_both_improve(self):
+        data = {"hops": [{"name": name, "rate_mbps": 100, "wireless": False, "proposed_mbps": 200}
+                         for name in ("a", "b")]}
+        for result in headroom.compute(data)["results"]:
+            self.assertEqual(result["current"], {"limiting_hops": ["a", "b"], "ceiling_mbps": 100})
+            self.assertEqual(result["proposed"], {"limiting_hops": ["a", "b"], "ceiling_mbps": 200})
+            self.assertEqual(result["headroom_pct"], 100)
+
+    def test_ceiling_that_displays_as_zero(self):
+        data = {"hops": [{"name": "a", "rate_mbps": 0.04, "wireless": False}]}
+        result = headroom.compute(data)["results"][0]
+        self.assertEqual((result["current"]["ceiling_mbps"], result["headroom_pct"]), (0, 0))
+
+    def test_headroom_uses_unrounded_ceilings(self):
+        data = {"hops": [{"name": "a", "rate_mbps": 0.11, "wireless": False, "proposed_mbps": 0.14}]}
+        result = headroom.compute(data)["results"][0]
+        self.assertEqual((result["current"]["ceiling_mbps"], result["proposed"]["ceiling_mbps"]), (0.1, 0.1))
+        self.assertEqual(result["headroom_pct"], 27.3)
 
     def test_invalid_input_exits_2_with_stderr(self):
         for bad in ('{"hops": []}', '{"hops": [{"name": "a", "rate_mbps": 0, "wireless": false}]}',
-                    json.dumps(dict(PATH, factors=[1.5])), "[]", "not json"):
+                    "[]", "not json"):
             with self.subTest(bad=bad):
                 run = subprocess.run([sys.executable, str(SCRIPT)], input=bad, capture_output=True, text=True, check=False)
                 self.assertEqual(run.returncode, 2)
                 self.assertEqual(run.stdout, "")
                 self.assertIn("headroom.py:", run.stderr)
+
+    def test_nonfinite_input_exits_2_with_stderr(self):
+        for literal in ("NaN", "Infinity", "-Infinity", "1e999"):
+            with self.subTest(literal=literal):
+                data = '{"hops": [{"name": "a", "wireless": false, "rate_mbps": ' + literal + '}]}'
+                done = subprocess.run([sys.executable, str(SCRIPT)], input=data, capture_output=True, text=True, check=False)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertIn("finite", done.stderr)
 
     def test_cli_prints_json(self):
         run = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(PATH), capture_output=True, text=True, check=False)

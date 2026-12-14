@@ -15,16 +15,35 @@ Resolve `scripts/in-pane.sh` from the directory containing the loaded unifi-netw
 - `in-pane.sh run -- CMD [ARGS...]` runs the interactive command in the pane and returns its exit status. Tell the user what they should enter there before opening it.
 - On exit 3 with "No pane backend available.", give the user the printed Bash fallback and ask for the exit status. On exit 124, check the pane before retrying. Verify captured files by existence and permissions.
 
+## Establish console TLS trust
+
+Establish trust before signing in or sending credentials. If the console certificate passes CA and hostname verification, set `UNIFI_NETWORK_VERIFY_SSL` to `"true"` in the MCP env and use standard CA verification for private REST.
+
+For a self-signed console, capture the leaf certificate and print its SHA-256 fingerprint with OpenSSL. Substitute the actual console hostname.
+
+```sh
+leaf=$(openssl s_client -connect "<console>:443" -servername "<console>" </dev/null 2>/dev/null | openssl x509)
+printf '%s\n' "$leaf" | openssl x509 -noout -fingerprint -sha256
+```
+
+Show the fingerprint to the user and have them confirm it against a trusted copy or the console certificate viewer on a trusted connection. Write the full line as OpenSSL prints it to `UNIFI_NETWORK_SSL_FINGERPRINT` in the MCP env. Before a browser sign-in, verify the browser's presented certificate matches the confirmed fingerprint. The MCP pin replaces CA and hostname checks. The doctor requires a pin or CA verification before login. [Server TLS docs](https://github.com/sirkirby/unifi-mcp/blob/network/v0.58.0/docs/tls-verification.md)
+
+For private REST, derive the public-key pin once from the same confirmed leaf certificate held in `$leaf`. Use a shell with `pipefail` enabled. On success, store the base64 value in `~/.config/unifi-mcp/<console>/pubkey-pin` beside the password as a non-secret file.
+
+```sh
+printf '%s\n' "$leaf" | openssl x509 -noout -pubkey | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
+```
+
 ## Configure MCP access
 
 1. For a missing local admin, give the user this click path. Sign in locally at `https://<console>` using the console address in place of `<console>`. Use the local console instead of `unifi.ui.com`. In the left menu, open **People → Add New Person** (older: **Admins & Users → Create New**). Enter **Name**, select **Admin**, and set a username and password. Select **Local Account Only** (older: **Restrict to local access only**). Select **Admin Custom** (older: clear **Use a pre-defined role**). Set **Network** to **Full Admin** (older: **Full Management**). Set **Control Plane** (older: **OS Settings**) to **None**. Click **Save** (older: **Create**). Consoles in a UniFi Organization may block local-only accounts (unverified). [Home Assistant’s UniFi Local user instructions](https://www.home-assistant.io/integrations/unifi/#local-user)
 2. If the password file is missing, open the pane helper in `secret` mode for `~/.config/unifi-mcp/<console>/password` with the prompt “UniFi local admin password”. Ask the user to enter their local admin password in the pane.
 3. If the task needs an API key for DPI or firewall operations and the file is missing, give the user **Settings → Control Plane → Integrations → Create New API Key**. Some builds show **Integrations** directly in Network. If the menu entry is missing, have the user open `https://<console>/network/default/integrations`. Open a separate secret prompt for `~/.config/unifi-mcp/<console>/api-key`. Keep the local admin for session-based writes and historical reads. [UniFi API key setup](https://help.ui.com/hc/en-us/articles/45659771676695-Automate-Hotspot-Guest-Management)
-4. Merge the `unifi` entry into the config for the agent in use. Confirm the exact username the user created in **People** and write it, with identical casing, into `UNIFI_NETWORK_USERNAME`. Use the actual host and absolute secret file paths. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH.
+4. Merge the `unifi` entry into the config for the agent in use. Confirm the exact username the user created in **People** and write it, with identical casing, into `UNIFI_NETWORK_USERNAME`. Use the actual host and absolute secret file paths. Use the TLS setting established above and omit the fingerprint entry when using CA verification. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH.
 
 ### Claude Code and Cursor
 
-Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor. For Claude Code, also merge `{"enabledMcpjsonServers": ["unifi"]}` into the project’s `.claude/settings.local.json`, keeping any other entries. Never set `enableAllProjectMcpServers`: it approves every server in `.mcp.json`. [Claude Code MCP](https://code.claude.com/docs/en/mcp) · [Cursor MCP](https://cursor.com/guides/coding-agent-mcp)
+Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor. For Claude Code, remove `enableAllProjectMcpServers` if present in the project’s `.claude/settings.local.json`. Append `"unifi"` to the existing `enabledMcpjsonServers` list if missing, or create the list with that entry. [Claude Code MCP](https://code.claude.com/docs/en/mcp) · [Cursor MCP](https://cursor.com/guides/coding-agent-mcp)
 
 ```json
 {
@@ -54,13 +73,7 @@ command = "uvx"
 args = ["unifi-network-mcp==0.58.0"]
 ```
 
-Pin cadence (owner: plugin maintainer): review the `unifi-network-mcp==0.58.0` pin on each plugin release and at least monthly. Bump it only after the doctor and a smoke test pass on a real console.
-
-## Pin the console certificate
-
-The server does not verify the console certificate unless told to, so pin it before the first credentialed request. Read the SHA-256 fingerprint of the console's leaf certificate, for example `openssl s_client -connect <console>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`, or Python `ssl.get_server_certificate` plus `hashlib.sha256` over the DER bytes. Show it to the user once and ask them to compare it with the console's certificate viewer. Trust it on first use, as with SSH, then write it to `UNIFI_NETWORK_SSL_FINGERPRINT` in the MCP `env`.
-
-unifi-network-mcp 0.58.0 accepts 64 hex digits in either case, optionally colon- or space-separated, and tolerates the `sha256 Fingerprint=` prefix that openssl prints. A pin replaces CA and hostname checks. If the console presents a trusted certificate, set `UNIFI_NETWORK_VERIFY_SSL` to `"true"` instead. The doctor sends no credentials without one of the two. [Server TLS docs](https://github.com/sirkirby/unifi-mcp/blob/network/v0.58.0/docs/tls-verification.md)
+The plugin maintainer reviews the `unifi-network-mcp==0.58.0` pin monthly and bumps it only after the doctor and a smoke test pass on a real console.
 
 ## Configure SSH access
 

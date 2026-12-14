@@ -82,12 +82,20 @@ class DoctorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             password = Path(directory) / "password"
             password.write_text("fixture-secret\n")
-            with patch.object(doctor.socket, "create_connection"), \
-                 patch.object(doctor, "request", return_value=(403, {"code": doctor.INVALID})) as request:
-                results = list(doctor.https_checks(ENV["UNIFI_NETWORK_HOST"], dict(ENV, UNIFI_NETWORK_VERIFY_SSL="true"), password))
-        self.assertEqual([name for name, _, _ in results], ["console HTTPS", "local login"])
-        self.assertEqual(request.call_count, 1)
-        self.assertNotIn("fixture-secret", str(results))
+            for fingerprint in (None, " \t\n"):
+                with self.subTest(fingerprint=fingerprint), \
+                     patch.object(doctor.socket, "create_connection"), \
+                     patch.object(doctor, "session", wraps=doctor.session) as session, \
+                     patch.object(doctor, "request", return_value=(403, {"code": doctor.INVALID})) as request:
+                    env = dict(ENV, UNIFI_NETWORK_VERIFY_SSL="true", UNIFI_NETWORK_SSL_FINGERPRINT=fingerprint)
+                    results = list(doctor.https_checks(ENV["UNIFI_NETWORK_HOST"], env, password))
+                    self.assertEqual([name for name, _, _ in results], ["console HTTPS", "local login"])
+                    self.assertEqual(request.call_count, 1)
+                    context, pin = session.call_args.args
+                    self.assertIsNone(pin)
+                    self.assertTrue(context.check_hostname)
+                    self.assertEqual(context.verify_mode, doctor.ssl.CERT_REQUIRED)
+                    self.assertNotIn("fixture-secret", str(results))
 
     def test_https_cookie_and_pin(self):
         headers = b"Set-Cookie: TOKEN=header.payload.signature; path=/; samesite=none; secure; httponly\r\n"
@@ -104,7 +112,7 @@ class DoctorTests(unittest.TestCase):
             connection.sock = tls
 
         digest = doctor.hashlib.sha256(b"fixture certificate").hexdigest().upper()
-        env = dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="sha256 Fingerprint=" + ":".join(
+        env = dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="SHA256 Fingerprint=" + ":".join(
             digest[i:i + 2] for i in range(0, 64, 2)))
         with patch.object(doctor.socket, "create_connection"), \
              patch.object(doctor.http.client.HTTPSConnection, "connect", connect):
@@ -121,7 +129,8 @@ class DoctorTests(unittest.TestCase):
             self.assertIn("Verify admin access", results["device SSH"])
             tls.sendall.reset_mock()
             tls.getpeercert.return_value = b"different certificate"
-            failed = list(doctor.https_checks("2001:db8::1", env, password))
+            alternate = dict(env, UNIFI_NETWORK_SSL_FINGERPRINT=f"  label = {digest[:32]}\t{digest[32:]}  ")
+            failed = list(doctor.https_checks("2001:db8::1", alternate, password))
             self.assertEqual(failed[-1][:2], ("local login", "certificate fingerprint mismatch"))
             tls.sendall.assert_not_called()
 
@@ -129,7 +138,9 @@ class DoctorTests(unittest.TestCase):
         password = Mock()
         for env, detail in ((ENV, "console certificate not verified or pinned"),
                             (dict(ENV, UNIFI_NETWORK_VERIFY_SSL="false"), "console certificate not verified or pinned"),
-                            (dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="abc"), "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint")):
+                            (dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT=" \t"), "console certificate not verified or pinned"),
+                            (dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="abc"), "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint"),
+                            (dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="prefix=="), "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint")):
             with self.subTest(env=env), patch.object(doctor.socket, "create_connection"), \
                  patch.object(doctor, "request") as request:
                 results = list(doctor.https_checks("example.lan", env, password))
@@ -153,7 +164,7 @@ class DoctorTests(unittest.TestCase):
                     fix = doctor.project_approval(project, "claude-code")[1]
                     self.assertEqual(fix == "", passes)
                     if "enableAllProjectMcpServers" in content:
-                        self.assertIn('"enabledMcpjsonServers": ["unifi"]', fix)
+                        self.assertIn('add "unifi" to enabledMcpjsonServers, preserving existing entries', fix)
             self.assertEqual(doctor.project_approval(project, "cursor")[1], None)
 
     def test_target_mismatches_skip_probes(self):

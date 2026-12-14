@@ -7,7 +7,7 @@ description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi
 
 Process steps in order. Do not skip ahead.
 
-`<skill dir>` below is the directory containing this loaded `SKILL.md` (ACR: `acr__<owner>__agentic-unifi__unifi-network`). Sibling skills resolve it from their own loaded skill directory.
+`<skill dir>` below is the directory containing this loaded `SKILL.md` (ACR: `acr__<owner>__agentic-unifi__unifi-network`).
 
 For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for improvements use `Skill(skill: "unifi-network-upgrade")`. Skip this routing when either skill loads this protocol.
 

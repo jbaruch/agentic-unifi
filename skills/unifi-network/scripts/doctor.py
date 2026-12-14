@@ -258,9 +258,10 @@ def https_checks(host, env, password):
         return
     yield "console HTTPS", "TCP 443 reachable", ""
     verified = str(env.get("UNIFI_NETWORK_VERIFY_SSL", "")).lower() in ("true", "1", "yes", "on")
-    # unifi-network-mcp accepts 64 hex digits, optionally colon- or space-separated, with or without the openssl prefix.
+    # Match unifi-core's parse_fingerprint normalization.
     raw = env.get("UNIFI_NETWORK_SSL_FINGERPRINT")
-    pin = re.sub(r"[\s:]", "", re.sub(r"(?i)^\s*sha256 fingerprint=", "", str(raw))).lower() if raw else None
+    fingerprint = "" if raw is None else str(raw).strip()
+    pin = re.sub(r"[\s:]", "", fingerprint.split("=", 1)[-1]).lower() if fingerprint else None
     if pin is not None and not re.fullmatch(r"[0-9a-f]{64}", pin):
         yield "local login", "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint", PIN_FIX
         return
@@ -314,7 +315,7 @@ def project_approval(project, agent):
     scoped = 'Set "enabledMcpjsonServers": ["unifi"] in .claude/settings.local.json.'
     if settings.get("enableAllProjectMcpServers") is True:
         return ("enableAllProjectMcpServers approves every server in .mcp.json",
-                'Remove enableAllProjectMcpServers and replace it with "enabledMcpjsonServers": ["unifi"] in .claude/settings.local.json.')
+                'In .claude/settings.local.json, remove enableAllProjectMcpServers and add "unifi" to enabledMcpjsonServers, preserving existing entries.')
     servers = settings.get("enabledMcpjsonServers")
     if isinstance(servers, list) and "unifi" in servers:
         return "unifi approved", ""
