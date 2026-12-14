@@ -48,5 +48,5 @@ Proceed to Step 3.
 
 ## Step 4 — Offer fixes
 
-- If no action applies, finish here. Otherwise ask which numbered fixes to apply. Without a selection, finish here.
-- For selected fixes only, follow Steps 4–5 of the loaded base skill, including explicit risk confirmation and fresh verification. Finish here.
+- If no action applies, finish here. Otherwise end the report by offering to walk through the numbered fixes one at a time. Without acceptance, finish here.
+- If accepted, run the 'Fix session' in audit-evidence.md. Apply only the selected fixes, following Steps 4–5 of the loaded base skill, including explicit risk confirmation and fresh verification. Finish here.

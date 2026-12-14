@@ -43,5 +43,5 @@ Process steps in order. Do not skip ahead.
 
 ## Step 4 — Offer selected changes
 
-- If no change applies, finish here. Otherwise ask which numbered changes to apply. Without a selection, finish here.
-- For selected configuration changes only, follow Steps 4–5 of the loaded base skill, including explicit risk confirmation and fresh verification. Finish here.
+- If no change applies, finish here. Otherwise end the report by offering to walk through the numbered changes one at a time. Without acceptance, finish here.
+- If accepted, run the 'Fix session' in audit-evidence.md. Purchases stay discussion-only. Apply only selected configuration changes, following Steps 4–5 of the loaded base skill, including explicit risk confirmation and fresh verification. Finish here.
