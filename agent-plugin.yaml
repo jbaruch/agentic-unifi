@@ -12,3 +12,5 @@ artifacts:
       path: skills/unifi-network-health
     - id: unifi-network-upgrade
       path: skills/unifi-network-upgrade
+    - id: unifi-doctor
+      path: skills/unifi-doctor
