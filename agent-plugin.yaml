@@ -1,6 +1,6 @@
 schemaVersion: 1
 name: jbaruch/agentic-unifi
-version: 0.1.0
+version: 0.1.1
 description: Operate a UniFi Network system from coding agents via MCP, REST and SSH.
 source:
   repository: https://github.com/jbaruch/agentic-unifi
