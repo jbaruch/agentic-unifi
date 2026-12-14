@@ -43,3 +43,5 @@
 .vscode/skills/tessl__*
 .vscode/skills/.gitignore
 # === end Tessl-generated artifacts ===
+__pycache__/
+*.pyc
