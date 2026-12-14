@@ -1,6 +1,6 @@
 ---
 name: unifi-network
-description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi-Fi, VLANs, firewall, DNS, VPN) through unifi-network-mcp, the controller API, or SSH. Use when the user asks to inspect, diagnose, or change their UniFi network, or mentions UDM, UCG, UDR, USW, UAP, or the UniFi controller. Not for Protect, Access, or Talk.
+description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi-Fi, VLANs, firewall, DNS, VPN) through unifi-network-mcp, the controller API, or SSH. Use when the user asks to set up access to, inspect, diagnose, or change their UniFi network, or mentions UDM, UCG, UDR, USW, UAP, or the UniFi controller. Not for Protect, Access, or Talk.
 ---
 
 # UniFi Network
@@ -9,18 +9,18 @@ Process steps in order. Do not skip ahead.
 
 For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for improvements use `Skill(skill: "unifi-network-upgrade")`. Skip this routing when either skill loads this protocol.
 
-## Step 1 — Read the site notebook and check required SSH
+## Step 1 — Establish access
 
 - Read the standing findings file before inspecting or changing the site.
 - If no path is known, ask once where the user wants to keep it, such as in a private notes repo. Continue if the path is pending.
 - Honor deliberate settings marked “do not fix.”
-- Before work that needs console SSH, test `ssh -o BatchMode=yes unifi true` using the configured alias. If it fails, walk the user through [console SSH troubleshooting](references/setup.md#troubleshoot-console-ssh), then repeat the test. Finish here for SSH-dependent work if access still fails. Resume this check first if the need arises during a later step.
-- Proceed to Step 2.
+- Check whether the `unifi` MCP tools are available. When the task needs console SSH, test `ssh -o BatchMode=yes unifi true`. When it needs device SSH, test key login with the provisioned device username.
+- If access is missing, run [guided setup](references/setup.md). Perform the local work yourself, give the user exact console clicks, and use the pane helper for secret entry and interactive commands. Never ask for a secret in chat. After registering MCP, tell the user to restart the agent session so it loads, then finish here.
+- Finish here if required SSH still fails. Return to this step if SSH becomes necessary later. Otherwise proceed to Step 2.
 
-## Step 2 — Check access
+## Step 2 — Discover MCP tools
 
-- Check that the `unifi` MCP server exposes tools. In lazy mode, discover names and schemas with `unifi_tool_index`, then load via `unifi_load_tools` or call via `unifi_execute`.
-- Use the [setup guide](references/setup.md) for missing credentials or access. Check device SSH when needed, using the provisioned device username and a key.
+- In lazy mode, discover names and schemas with `unifi_tool_index`, then load via `unifi_load_tools` or call via `unifi_execute`.
 - Proceed to Step 3.
 
 ## Step 3 — Choose a channel
