@@ -3,7 +3,13 @@ set -euo pipefail
 
 script=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../skills/unifi-network/scripts" && pwd)/in-pane.sh
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+cleanup() {
+    if ! rm -rf -- "$scratch"; then
+        printf 'Warning: could not remove scratch directory %s. Check permissions and remove it manually.\n' "$scratch" >&2
+    fi
+    return 0
+}
+trap cleanup EXIT
 unset REX_SESSION TMUX
 
 check() {
