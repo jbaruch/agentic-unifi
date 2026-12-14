@@ -19,6 +19,7 @@ Ask your agent to set up UniFi Network access. It runs the [guided setup](skills
 | Skill | Ask your agent |
 |---|---|
 | `unifi-network` | “Which AP is my laptop using?” |
+| `unifi-doctor` | “Check everything and tell me what’s wrong and how to set it up.” |
 | `unifi-network-health` | “What’s wrong with my network and how do I fix it?” |
 | `unifi-network-upgrade` | “How do I improve my network?” |
 

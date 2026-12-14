@@ -20,7 +20,7 @@ Resolve [`scripts/in-pane.sh`](../scripts/in-pane.sh) from the directory contain
 1. For a missing local admin, give the user this click path. Sign in locally at `https://<console>` using the console address in place of `<console>`. Use the local console instead of `unifi.ui.com`. In the left menu, open **People → Add New Person** (older: **Admins & Users → Create New**). Enter **Name**, select **Admin**, and set a username and password. Select **Local Account Only** (older: **Restrict to local access only**). Select **Admin Custom** (older: clear **Use a pre-defined role**). Set **Network** to **Full Admin** (older: **Full Management**). Set **Control Plane** (older: **OS Settings**) to **None**. Click **Save** (older: **Create**). Consoles in a UniFi Organization may block local-only accounts (unverified). [Home Assistant’s UniFi Local user instructions](https://www.home-assistant.io/integrations/unifi/#local-user)
 2. If the password file is missing, open the pane helper in `secret` mode for `~/.config/unifi-mcp/<console>/password` with the prompt “UniFi local admin password”. Ask the user to enter their local admin password in the pane.
 3. If the task needs an API key for DPI or firewall operations and the file is missing, give the user **Settings → Control Plane → Integrations → Create New API Key**. Some builds show **Integrations** directly in Network. If the menu entry is missing, have the user open `https://<console>/network/default/integrations`. Open a separate secret prompt for `~/.config/unifi-mcp/<console>/api-key`. Keep the local admin for session-based writes and historical reads. [UniFi API key setup](https://help.ui.com/hc/en-us/articles/45659771676695-Automate-Hotspot-Guest-Management)
-4. Merge the `unifi` entry into the config for the agent in use. Use the actual host, username, and absolute secret file paths. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH.
+4. Merge the `unifi` entry into the config for the agent in use. Confirm the exact username the user created in **People** and write it, with identical casing, into `UNIFI_NETWORK_USERNAME`. Use the actual host and absolute secret file paths. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH.
 
 ### Claude Code and Cursor
 
@@ -34,7 +34,7 @@ Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor
       "args": ["unifi-network-mcp==0.58.0"],
       "env": {
         "UNIFI_NETWORK_HOST": "<console>",
-        "UNIFI_NETWORK_USERNAME": "mcp-admin",
+        "UNIFI_NETWORK_USERNAME": "<exact-local-username>",
         "UNIFI_NETWORK_PASSWORD_FILE": "/absolute/path/.config/unifi-mcp/<console>/password",
         "UNIFI_NETWORK_API_KEY_FILE": "/absolute/path/.config/unifi-mcp/<console>/api-key"
       }
@@ -59,17 +59,19 @@ TLS certificate verification is off by default. In the server’s `env`, set `UN
 
 1. When console SSH is needed, run `ssh -o BatchMode=yes unifi true`. On failure, check [troubleshooting](#troubleshoot-console-ssh). If SSH is disabled, have the user enable it and set the console SSH password under **Settings → Control Plane → Console → SSH**. [UniFi SSH setup](https://help.ui.com/hc/en-us/articles/204909374-Connecting-to-UniFi-with-Debug-Tools-SSH)
 2. If the batch test still fails, run `in-pane.sh run -- ssh-copy-id -i ~/.ssh/unifi_ed25519.pub unifi`. Have the user verify any host fingerprint prompt through a trusted channel and enter the console SSH password in the pane. Repeat the batch test.
-3. If device SSH is missing, print the contents of `~/.ssh/unifi_ed25519.pub` for the user to paste. Give them **Network → Settings → System → Advanced → Device Authentication → SSH Keys** or **Network → Devices → Device Updates and Settings → Device SSH Settings** on newer builds. Verify key login with the provisioned device SSH username and `~/.ssh/unifi_ed25519`. [UniFi device SSH keys](https://help.ui.com/hc/en-us/articles/235247068-Adding-SSH-Keys-to-UniFi-Devices)
-
-## Verify access
-
-After MCP registration, finish required SSH setup, then end the session and have the user restart the agent to load the server. In the restarted session, call `unifi_list_devices`. On HTTP 403, see [controller REST](field-notes.md#controller-rest).
+3. If device SSH is missing, print the contents of `~/.ssh/unifi_ed25519.pub` for the user to paste. Give them **Network → Settings → System → Advanced → Device Authentication → SSH Keys** or **Network → Devices → Device Updates and Settings → Device SSH Settings** on newer builds. [UniFi device SSH keys](https://help.ui.com/hc/en-us/articles/235247068-Adding-SSH-Keys-to-UniFi-Devices)
 
 ## Troubleshoot console SSH
 
 1. Confirm **Settings → Control Plane → Console → SSH** is on. Console SSH is separate from Network device SSH. On refusal or timeout, check the alias host, local route, and TCP port 22 reachability. Verify a changed host fingerprint through a trusted channel before updating `known_hosts`.
 2. Use the pane helper with `run -- ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive unifi` to test the console password once. Have the user enter the password in the pane and exit after login. Check the alias uses `root` and have the user verify the console SSH password if authentication fails.
 3. Run `ssh -vv -o BatchMode=yes unifi true`. Check the offered identity and whether the console accepts its key type. If the key is refused, use the pane helper to check root ownership and modes `700` for `/root/.ssh` and `600` for `/root/.ssh/authorized_keys`. Firmware upgrades can erase the key. Re-add the public key if missing and repeat the batch test.
+
+## Run the doctor
+
+After MCP registration and any required SSH setup, run `Skill(skill: "unifi-doctor")` to check access, including MCP tool availability in the current session.
+
+UniFi OS can return HTTP 403 with `AUTHENTICATION_FAILED_INVALID_CREDENTIALS` for a wrong username or password, alongside HTTP 400 or 401 on other builds. Confirm the exact username in **People** and use the pane helper to re-enter the password.
 
 ## Warnings
 
