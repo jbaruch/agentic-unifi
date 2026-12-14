@@ -15,7 +15,7 @@ Call `Skill(skill: "unifi-network")` for the access context and record its loade
 
 Resolve `scripts/doctor.py` from the directory containing the loaded UniFi Network `SKILL.md`, the same way its setup guide resolves `in-pane.sh`. With ACR, that directory is the sibling `acr__<owner>__agentic-unifi__unifi-network` of this skill's directory.
 
-Run `python3 "<absolute doctor.py path>" --project "<consumer project dir>" --agent <agent>` with the current agent ID. The script prints one PASS, FAIL, or SKIP line per check and a fix under each failure. Exit 0 means no failures, 1 means a check failed, and 2 means invalid usage. Proceed immediately to Step 3.
+If `uv` is missing, the first fix is to [install uv](https://docs.astral.sh/uv/getting-started/installation/). Run `uv run --no-project --python '>=3.11' "<absolute doctor.py path>" --agent <agent> --project "<consumer project dir>"` with the current agent ID (`claude-code`, `cursor`, or `codex`). The script prints one PASS, FAIL, or SKIP line per check and a fix under each failure. Exit 0 means no failures, 1 means a check failed, and 2 means invalid usage. Proceed immediately to Step 3.
 
 ## Step 3 — Check the current session
 
