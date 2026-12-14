@@ -204,6 +204,11 @@ class DoctorTests(unittest.TestCase):
             known_hosts = Path(directory) / "known_hosts"
             self.assertEqual(doctor.trust_device_key(DEVICE_IP, sha256, known_hosts), ("", ""))
             self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
+            self.assertEqual(known_hosts.stat().st_mode & 0o777, 0o600)
+            known_hosts.unlink()
+            swapped = sha256[:7] + sha256[7:].swapcase()
+            self.assertNotEqual(doctor.trust_device_key(DEVICE_IP, swapped, known_hosts)[0], "")
+            self.assertFalse(known_hosts.exists())
 
     def test_unknown_device_mismatch_fails_without_adding_key(self):
         inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()

@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import os
 import re
 import shutil
 import socket
@@ -14,7 +15,6 @@ import stat
 import subprocess
 import tomllib
 from http.cookiejar import CookieJar
-from os import getuid
 from pathlib import Path
 from pwd import getpwuid
 from urllib.error import URLError
@@ -170,14 +170,15 @@ def trust_device_key(ip, fingerprint, known_hosts):
     except ValueError:
         return "could not fingerprint the device RSA host key", "Check the OpenSSH key scan."
     # Controllers record the RSA key as MD5 colon hex or as OpenSSH-style SHA256:<base64>.
-    digests = {hashlib.md5(blob).digest().hex(":"),
-               "sha256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=").lower()}
-    if fingerprint.lower() not in digests:
+    md5 = hashlib.md5(blob).digest().hex(":")
+    sha256 = "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+    # SHA256 base64 is case-sensitive; only the MD5 hex is compared case-insensitively.
+    if fingerprint != sha256 and fingerprint.lower() != md5:
         return ("device host key does not match the controller record",
                 "Verify before trusting. Use the field-notes MAC/address-churn check.")
     try:
         known_hosts.parent.mkdir(mode=0o700, exist_ok=True)
-        with known_hosts.open("a+b") as keys:
+        with os.fdopen(os.open(known_hosts, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600), "a+b") as keys:
             keys.seek(max(0, keys.tell() - 1))
             prefix = b"\n" if keys.read(1) not in (b"", b"\n") else b""
             keys.write(prefix + (" ".join(fields) + "\n").encode("ascii"))
@@ -221,7 +222,7 @@ def check_ssh(host, network):
         yield "device SSH", "device address is invalid", "Verify the device address in the controller inventory."
         return
     try:
-        known_hosts = Path(getpwuid(getuid()).pw_dir, ".ssh", "known_hosts")
+        known_hosts = Path(getpwuid(os.getuid()).pw_dir, ".ssh", "known_hosts")
         code = ssh_tool("ssh-keygen", "-F", ip)[0] if known_hosts.exists() else 1
     except (KeyError, OSError):
         code = 255
