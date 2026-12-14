@@ -22,7 +22,10 @@ PATH = {"hops": [
 
 class HeadroomTests(unittest.TestCase):
     def test_fixed_factors_and_limiting_hop(self):
-        low, high = headroom.compute(PATH)["results"]
+        response = headroom.compute(PATH)
+        self.assertIs(response["ceiling_rises"], False)
+        low, high = response["results"]
+        self.assertEqual(low["factor"], 0.5)
         self.assertEqual(low["current"], {"limiting_hops": ["mesh"], "ceiling_mbps": 200})
         self.assertEqual(low["proposed"], low["current"])
         self.assertEqual((low["headroom_pct"], high["factor"], high["current"]["ceiling_mbps"]), (0, 0.65, 260))
@@ -53,9 +56,24 @@ class HeadroomTests(unittest.TestCase):
 
     def test_headroom_uses_unrounded_ceilings(self):
         data = {"hops": [{"name": "a", "rate_mbps": 0.11, "wireless": False, "proposed_mbps": 0.14}]}
-        result = headroom.compute(data)["results"][0]
+        response = headroom.compute(data)
+        self.assertIs(response["ceiling_rises"], True)
+        result = response["results"][0]
         self.assertEqual((result["current"]["ceiling_mbps"], result["proposed"]["ceiling_mbps"]), (0.1, 0.1))
         self.assertEqual(result["headroom_pct"], 27.3)
+
+    def test_ceiling_rises_when_headroom_rounds_to_zero(self):
+        data = {"hops": [{"name": "uplink", "rate_mbps": 10000, "proposed_mbps": 10001, "wireless": False}]}
+        response = headroom.compute(data)
+        self.assertIs(response["ceiling_rises"], True)
+        self.assertEqual([result["headroom_pct"] for result in response["results"]], [0, 0])
+
+    def test_ceiling_rises_under_one_assumption(self):
+        data = {"hops": [{"name": "ap", "rate_mbps": 100, "proposed_mbps": 120, "wireless": True},
+                         {"name": "uplink", "rate_mbps": 60, "wireless": False}]}
+        response = headroom.compute(data)
+        self.assertIs(response["ceiling_rises"], True)
+        self.assertEqual([result["headroom_pct"] for result in response["results"]], [20, 0])
 
     def test_invalid_input_exits_2_with_stderr(self):
         for bad in ('{"hops": []}', '{"hops": [{"name": "a", "rate_mbps": 0, "wireless": false}]}',
