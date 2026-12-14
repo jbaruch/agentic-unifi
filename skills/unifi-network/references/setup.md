@@ -39,7 +39,7 @@ printf '%s\n' "$leaf" | openssl x509 -noout -pubkey | openssl pkey -pubin -outfo
 1. For a missing local admin, give the user this click path. Sign in locally at `https://<console>` using the console address in place of `<console>`. Use the local console instead of `unifi.ui.com`. In the left menu, open **People → Add New Person** (older: **Admins & Users → Create New**). Enter **Name**, select **Admin**, and set a username and password. Select **Local Account Only** (older: **Restrict to local access only**). Select **Admin Custom** (older: clear **Use a pre-defined role**). Set **Network** to **Full Admin** (older: **Full Management**). Set **Control Plane** (older: **OS Settings**) to **None**. Click **Save** (older: **Create**). Consoles in a UniFi Organization may block local-only accounts (unverified). [Home Assistant’s UniFi Local user instructions](https://www.home-assistant.io/integrations/unifi/#local-user)
 2. If the password file is missing, open the pane helper in `secret` mode for `~/.config/unifi-mcp/<console>/password` with the prompt “UniFi local admin password”. Ask the user to enter their local admin password in the pane.
 3. If the task needs an API key for DPI or firewall operations and the file is missing, give the user **Settings → Control Plane → Integrations → Create New API Key**. Some builds show **Integrations** directly in Network. If the menu entry is missing, have the user open `https://<console>/network/default/integrations`. Open a separate secret prompt for `~/.config/unifi-mcp/<console>/api-key`. Keep the local admin for session-based writes and historical reads. [UniFi API key setup](https://help.ui.com/hc/en-us/articles/45659771676695-Automate-Hotspot-Guest-Management)
-4. Merge the `unifi` entry into the config for the agent in use. Confirm the exact username the user created in **People** and write it, with identical casing, into `UNIFI_NETWORK_USERNAME`. Use the actual host and absolute secret file paths. Use the TLS setting established above and omit the fingerprint entry when using CA verification. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH.
+4. Merge the `unifi` entry into the config for the agent in use. Confirm the exact username the user created in **People** and write it, with identical casing, into `UNIFI_NETWORK_USERNAME`. Use the actual host and absolute secret file paths. Use the TLS setting established above and omit the fingerprint entry when using CA verification. Omit `UNIFI_NETWORK_API_KEY_FILE` if no key file is available. Set `command` to the absolute path to `uvx` if the agent cannot find it on PATH. Explain the erase capabilities in [Warnings](#warnings) when writing the env.
 
 ### Claude Code and Cursor
 
@@ -54,6 +54,8 @@ Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor
       "env": {
         "UNIFI_NETWORK_HOST": "<console>",
         "UNIFI_NETWORK_USERNAME": "<exact-local-username>",
+        "UNIFI_NETWORK_TOOL_PERMISSION_MODE": "confirm",
+        "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true",
         "UNIFI_NETWORK_SSL_FINGERPRINT": "<sha256-fingerprint>",
         "UNIFI_NETWORK_PASSWORD_FILE": "/absolute/path/.config/unifi-mcp/<console>/password",
         "UNIFI_NETWORK_API_KEY_FILE": "/absolute/path/.config/unifi-mcp/<console>/api-key"
@@ -95,6 +97,7 @@ UniFi OS can return HTTP 403 with `AUTHENTICATION_FAILED_INVALID_CREDENTIALS` fo
 
 ## Warnings
 
+- `UNIFI_POLICY_NETWORK_DESTRUCTIVE=true` allows forgetting clients (erasing their name, notes, fixed IP settings and history), deleting backups and pruning existing automatic backups, and each erasing call still requires a preview and the user's confirmation.
 - Root SSH changes can break connectivity or brick hardware.
 - Provisioning can overwrite manual device changes.
 - Local modifications may affect support or warranty.

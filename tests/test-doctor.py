@@ -182,6 +182,30 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any(name == "password file" and fix.startswith("Move") for name, _, fix in results))
         self.assertTrue(any(name == "console SSH" and "Host unifi" in fix for name, _, fix in results))
 
+    def test_erase_tools_check_uses_registered_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["doctor.py", "--project", directory, "--agent", "claude-code"]
+            path = Path(directory, ".mcp.json")
+            for gates, expected in (
+                ({}, "fail"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "false"}, "fail"),
+                ({"UNIFI_POLICY_NETWORK_DELETE": "true", "UNIFI_POLICY_DESTRUCTIVE": "true"}, "fail"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true"}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": "true"}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_SYSTEM_DESTRUCTIVE": "true"}, "pass"),
+            ):
+                server = dict(SERVER, env=ENV | gates)
+                path.write_text(json.dumps({"mcpServers": {"unifi": server}}))
+                output = StringIO()
+                with self.subTest(gates=gates), patch.object(sys, "argv", argv), redirect_stdout(output), \
+                     patch.object(doctor.shutil, "which", return_value="/fixture/uvx"), patch.object(doctor, "check_ssh", return_value=()):
+                    doctor.main()
+                    report = json.loads(output.getvalue())
+                    check = next(check for check in report["checks"] if check["name"] == "erase tools")
+                    self.assertEqual(check["status"], expected)
+                    self.assertEqual(check["fix"], "" if expected == "pass" else (
+                        'Add "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" to the unifi env in .mcp.json, then restart the agent session.'))
+
     def device_ssh_fixture(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(doctor, "getpwuid", return_value=Mock(pw_dir=directory)))

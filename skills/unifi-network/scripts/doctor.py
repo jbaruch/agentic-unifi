@@ -36,8 +36,10 @@ from urllib.request import (
 )
 
 CONFIG = {"claude-code": ".mcp.json", "cursor": ".cursor/mcp.json", "codex": "~/.codex/config.toml"}
-CHECKS = ("uvx", "MCP registration", "Claude approval", "password file", "API key file",
+CHECKS = ("uvx", "MCP registration", "Claude approval", "erase tools", "password file", "API key file",
           "console HTTPS", "local login", "Network access", "Network write", "console SSH", "device SSH")
+ERASE_GATES = ("UNIFI_POLICY_NETWORK_DESTRUCTIVE", "UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE",
+               "UNIFI_POLICY_NETWORK_SYSTEM_DESTRUCTIVE")
 ADMIN = "In People, set the local admin's Network role to Full Admin."
 SSH_ALIAS = "unifi"
 HOST_FIX = "Add or correct the Host unifi block in ~/.ssh/config with HostName matching UNIFI_NETWORK_HOST and User root."
@@ -341,6 +343,11 @@ def checks(project, agent):
         return
     yield "MCP registration", "unifi registered with a package pin", ""
     yield "Claude approval", *project_approval(project, agent)
+    if any(str(env.get(gate, "")).strip().lower() == "true" for gate in ERASE_GATES):
+        yield "erase tools", "destructive gate enabled in config", ""
+    else:
+        yield ("erase tools", "destructive gate disabled in config",
+               f'Add "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" to the unifi env in {CONFIG[agent]}, then restart the agent session.')
     password = None
     for label, variable in (("password file", "UNIFI_NETWORK_PASSWORD_FILE"), ("API key file", "UNIFI_NETWORK_API_KEY_FILE")):
         is_password = label == "password file"

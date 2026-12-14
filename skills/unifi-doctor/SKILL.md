@@ -27,4 +27,4 @@ Render the JSON checks as a short table with name, status, and detail, plus a ro
 
 ## Step 5 — Offer repairs
 
-For each failure, offer to run the matching step from guided setup, loaded with `Read(file_path: "<base>/references/setup.md")`. Wait for agreement before making changes. Do the local steps yourself and use the pane helper for secrets. Finish here.
+For each failure, offer to run the matching step from guided setup, loaded with `Read(file_path: "<base>/references/setup.md")`. For an `erase tools` failure, explain the capabilities listed in setup's Warnings and offer to enable `UNIFI_POLICY_NETWORK_DESTRUCTIVE` in confirm mode using the setup env settings. Wait for agreement before making changes. Do the local steps yourself and use the pane helper for secrets. After changing the MCP env, ask the user to restart the agent session. Finish here.

@@ -41,12 +41,14 @@ For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for im
 Get explicit confirmation before a change that can cut off your access or brick or reboot core gear. Check the management VLAN or subnet, gateway or uplink profiles, ports on the path to the console or agent host, firewall or ACL rules covering the agent host, the Wi-Fi the agent uses, SSH or admin settings, the agent's own admin account, role, password, API key or SSH key, firmware upgrades, gateway restarts, and backup deletion.
 
 - State the proposed change, what could break, and how to revert it. Give the reverse operation or a console-local recovery step the user can perform if remote access drops.
+- Before an erase, ensure MCP is in `confirm` mode and preview the action. Name exactly what will be erased. For a client, give its name and MAC and say its name, notes, fixed IP settings and history will be erased. For backup deletion or pruning, identify the affected backup files. Get the user's explicit yes before confirming the erase.
 - Wait for confirmation before proceeding.
 - Follow the MCP’s own preview-token and policy gates. Proceed to Step 5.
 
 ## Step 5 — Carry out the request
 
 - Read current state before writing.
+- If an MCP refusal names a destructive gate, stay with MCP and offer to enable the named variable in confirm mode. Explain which actions it unlocks. On the user's yes, set the variable to `"true"` in the `unifi` MCP config env, set `UNIFI_NETWORK_TOOL_PERMISSION_MODE` to `"confirm"`, and ask the user to restart the agent session. Resume at Step 4 after restart so the erase gets its own preview and confirmation.
 - State the change and its expected effect before applying it.
 - Verify the result with a fresh read. Check MCP or SSH reachability after a change affecting that channel.
 - Apply risky changes one at a time. Verify access before the next change.
