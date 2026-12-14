@@ -1,31 +1,34 @@
 ---
 name: unifi-network
-description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi-Fi, VLANs, firewall, DNS, VPN) through the unifi-network-mcp tools or SSH to the console and devices. Use when the user asks to inspect, diagnose, or change their UniFi network, or mentions UDM, UCG, UDR, USW, UAP, or the UniFi controller. Not for Protect, Access, or Talk.
+description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi-Fi, VLANs, firewall, DNS, VPN) through unifi-network-mcp, the controller API, or SSH. Use when the user asks to inspect, diagnose, or change their UniFi network, or mentions UDM, UCG, UDR, USW, UAP, or the UniFi controller. Not for Protect, Access, or Talk.
 ---
 
 # UniFi Network
 
 Process steps in order. Do not skip ahead.
 
-## Step 1 — Read the site notebook
+## Step 1 — Read the site notebook and check required SSH
 
 - Read the standing findings file before inspecting or changing the site.
 - If no path is known, ask once where the user wants to keep it, such as in a private notes repo. Continue if the path is pending.
 - Honor deliberate settings marked “do not fix.”
+- Before work that needs console SSH, test `ssh -o BatchMode=yes unifi true` using the configured alias. If it fails, walk the user through [console SSH troubleshooting](references/setup.md#troubleshoot-console-ssh), then repeat the test. Finish here for SSH-dependent work if access still fails. Resume this check first if the need arises during a later step.
 - Proceed to Step 2.
 
 ## Step 2 — Check access
 
-- Check that the `unifi` MCP server exposes tools. In its default lazy mode, load tools with `unifi_load_tools` or call them through `unifi_execute`.
-- Check key-based SSH to the console with the user’s configured alias, such as `unifi`. Check the device’s SSH access when the task needs it.
-- If a channel is missing or fails, send the user to the [setup guide](references/setup.md). Leave setup to the user. Finish here if the task needs the unavailable channel.
+- Check that the `unifi` MCP server exposes tools. In lazy mode, discover names and schemas with `unifi_tool_index`, then load via `unifi_load_tools` or call via `unifi_execute`.
+- Use the [setup guide](references/setup.md) for missing credentials or access. Check device SSH when needed, using the provisioned device username and a key.
 - Proceed to Step 3.
 
 ## Step 3 — Choose a channel
 
-- Use MCP for inventory, settings, and routine changes. Start with `unifi_list_devices` for inventory and `unifi_get_mgmt_settings` for SSH posture.
-- Use SSH for gaps such as console or device logs, `tcpdump`, `nft list ruleset` or `iptables-save`, `mca-cli`, `ubnt-device-info`, and recovery. Availability varies by firmware.
-- Consult the [field notes](references/field-notes.md) for API quirks, log history, device diagnostics, and UI checks.
+1. **MCP tools first.** Use `unifi_list_devices` for inventory and `unifi_get_mgmt_settings` for device SSH posture.
+2. **Private controller REST next.** The console is a single-page app backed by REST under `/proxy/network/api`, `/proxy/network/v2/api`, `/proxy/network/integration`, or `/api`. Check the [field notes](references/field-notes.md#controller-rest) for routes and session login with CSRF. Use an MCP raw-request tool if exposed. For unknown routes, ask the user once for the request method, path, and redacted payload from browser DevTools → Network, then call it directly.
+3. **SSH to the console or device** for gaps such as kernel logs, `tcpdump`, `nft list ruleset` or `iptables-save`, `mca-cli`, `ubnt-device-info`, and recovery. Availability varies by firmware. Diagnose and fix failed SSH before continuing SSH-dependent work. Never bypass broken SSH through the UI.
+4. **UI last.** State why no API or SSH path exists for the task before using it. Finish here if a required channel is still unavailable.
+
+- Use the [field notes](references/field-notes.md) for task recipes.
 - Proceed to Step 4.
 
 ## Step 4 — Assess change risk
