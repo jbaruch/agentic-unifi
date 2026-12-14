@@ -13,7 +13,7 @@ Resolve [`scripts/in-pane.sh`](../scripts/in-pane.sh) from the directory contain
 
 - `in-pane.sh secret FILE "PROMPT"` prompts in the pane and writes a mode-`600` file on success. Pass an absolute destination and a prompt label.
 - `in-pane.sh run -- CMD [ARGS...]` runs the interactive command in the pane and returns its exit status. Tell the user what they should enter there before opening it.
-- On exit 3, give the user the printed Bash fallback and ask for the exit status. On exit 124, check the pane before retrying. Verify captured files by existence and permissions.
+- On exit 3 with "No pane backend available.", give the user the printed Bash fallback and ask for the exit status. On exit 124, check the pane before retrying. Verify captured files by existence and permissions.
 
 ## Configure MCP access
 
