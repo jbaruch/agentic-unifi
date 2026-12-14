@@ -15,8 +15,14 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import quote
-from urllib.request import (HTTPCookieProcessor, HTTPErrorProcessor, HTTPSHandler, ProxyHandler,
-                            Request, build_opener)
+from urllib.request import (
+    HTTPCookieProcessor,
+    HTTPErrorProcessor,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
 CONFIG = {"claude-code": ".mcp.json", "cursor": ".cursor/mcp.json", "codex": "~/.codex/config.toml"}
 CHECKS = ("uvx", "MCP registration", "Claude approval", "password file", "API key file",
@@ -113,7 +119,8 @@ def ssh_result(stderr, *, device=False):
     if lower == "ssh unavailable":
         return "ssh executable unavailable", "Install OpenSSH and ensure ssh is on PATH."
     if "remote host identification has changed" in lower:
-        return "host key changed", "Often address churn: confirm the device's self-reported MAC matches the controller record, then run ssh-keygen -R <host>."
+        return "host key changed", ("Often address churn: confirm the device's self-reported MAC matches the controller record, then run ssh-keygen -R <host>."
+                                    if device else "Verify the new console fingerprint through a trusted channel (local console), then run ssh-keygen -R <host>.")
     if "host key verification failed" in lower:
         return "host key is untrusted", "Verify the fingerprint and approve the host key in an interactive SSH session."
     if "could not resolve hostname" in lower and not device:
@@ -247,7 +254,7 @@ def checks(project, agent):
     env = mapping(server.get("env"))
     host, username = (env.get("UNIFI_NETWORK_" + key) for key in ("HOST", "USERNAME"))
     args = server.get("args")
-    pins = sum(isinstance(arg, str) and bool(re.fullmatch(r"^unifi-network-mcp==\S+$", arg))
+    pins = sum(isinstance(arg, str) and bool(re.fullmatch(r"unifi-network-mcp==\S+", arg))
                for arg in args) if isinstance(args, list) else 0
     if not (uvx and "command" in server and pins == 1 and all(isinstance(v, str) and v for v in (host, username))):
         yield "MCP registration", "unifi entry missing or invalid", f"Add or correct the pinned unifi entry in {CONFIG[agent]} using guided setup."
