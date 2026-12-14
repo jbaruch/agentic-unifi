@@ -9,7 +9,7 @@ Run this checklist on the machine hosting the agent, with network access to the 
 
 ## Use the pane helper
 
-Resolve [`scripts/in-pane.sh`](../scripts/in-pane.sh) from the directory containing the loaded `SKILL.md` and invoke it by absolute path.
+Resolve `scripts/in-pane.sh` from the directory containing the loaded unifi-network `SKILL.md` and invoke it by absolute path.
 
 - `in-pane.sh secret FILE "PROMPT"` prompts in the pane and writes a mode-`600` file on success. Pass an absolute destination and a prompt label.
 - `in-pane.sh run -- CMD [ARGS...]` runs the interactive command in the pane and returns its exit status. Tell the user what they should enter there before opening it.
@@ -24,7 +24,7 @@ Resolve [`scripts/in-pane.sh`](../scripts/in-pane.sh) from the directory contain
 
 ### Claude Code and Cursor
 
-Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor. For Claude Code, also merge `{"enableAllProjectMcpServers": true}` into the project’s `.claude/settings.local.json`. [Claude Code MCP](https://code.claude.com/docs/en/mcp) · [Cursor MCP](https://cursor.com/guides/coding-agent-mcp)
+Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor. For Claude Code, also merge `{"enabledMcpjsonServers": ["unifi"]}` into the project’s `.claude/settings.local.json`, keeping any other entries. Never set `enableAllProjectMcpServers`: it approves every server in `.mcp.json`. [Claude Code MCP](https://code.claude.com/docs/en/mcp) · [Cursor MCP](https://cursor.com/guides/coding-agent-mcp)
 
 ```json
 {
@@ -35,6 +35,7 @@ Use the project’s `.mcp.json` for Claude Code or `.cursor/mcp.json` for Cursor
       "env": {
         "UNIFI_NETWORK_HOST": "<console>",
         "UNIFI_NETWORK_USERNAME": "<exact-local-username>",
+        "UNIFI_NETWORK_SSL_FINGERPRINT": "<sha256-fingerprint>",
         "UNIFI_NETWORK_PASSWORD_FILE": "/absolute/path/.config/unifi-mcp/<console>/password",
         "UNIFI_NETWORK_API_KEY_FILE": "/absolute/path/.config/unifi-mcp/<console>/api-key"
       }
@@ -53,7 +54,13 @@ command = "uvx"
 args = ["unifi-network-mcp==0.58.0"]
 ```
 
-TLS certificate verification is off by default. In the server’s `env`, set `UNIFI_NETWORK_VERIFY_SSL` to the string `"true"` if the console presents a trusted certificate. To pin the console certificate, set `UNIFI_NETWORK_SSL_FINGERPRINT` to its verified SHA-256 fingerprint. [MCP package configuration](https://pypi.org/project/unifi-network-mcp/0.58.0/)
+Pin cadence (owner: plugin maintainer): review the `unifi-network-mcp==0.58.0` pin on each plugin release and at least monthly. Bump it only after the doctor and a smoke test pass on a real console.
+
+## Pin the console certificate
+
+The server does not verify the console certificate unless told to, so pin it before the first credentialed request. Read the SHA-256 fingerprint of the console's leaf certificate, for example `openssl s_client -connect <console>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`, or Python `ssl.get_server_certificate` plus `hashlib.sha256` over the DER bytes. Show it to the user once and ask them to compare it with the console's certificate viewer. Trust it on first use, as with SSH, then write it to `UNIFI_NETWORK_SSL_FINGERPRINT` in the MCP `env`.
+
+unifi-network-mcp 0.58.0 accepts 64 hex digits in either case, optionally colon- or space-separated, and tolerates the `sha256 Fingerprint=` prefix that openssl prints. A pin replaces CA and hostname checks. If the console presents a trusted certificate, set `UNIFI_NETWORK_VERIFY_SSL` to `"true"` instead. The doctor sends no credentials without one of the two. [Server TLS docs](https://github.com/sirkirby/unifi-mcp/blob/network/v0.58.0/docs/tls-verification.md)
 
 ## Configure SSH access
 

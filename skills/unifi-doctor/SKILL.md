@@ -9,13 +9,13 @@ Process steps in order. Do not skip ahead. Keep this read-only until the user ag
 
 ## Step 1 — Load the access skill
 
-Call `Skill(skill: "unifi-network")` for the access context and record its loaded `SKILL.md` path. Use this doctor's steps for the diagnosis. Proceed immediately to Step 2.
+Call `Skill(skill: "unifi-network")` for the access context and record the directory containing its loaded `SKILL.md` as `<base>`. Use this doctor's steps for the diagnosis. Proceed immediately to Step 2.
 
 ## Step 2 — Run the checker
 
-Resolve `scripts/doctor.py` from the directory containing the loaded UniFi Network `SKILL.md`, the same way its setup guide resolves `in-pane.sh`. With ACR, that directory is the sibling `acr__<owner>__agentic-unifi__unifi-network` of this skill's directory.
+The checker is `<base>/scripts/doctor.py`. With ACR, `<base>` is the sibling `acr__<owner>__agentic-unifi__unifi-network` of this skill's directory.
 
-If `uv` is missing, the first fix is to [install uv](https://docs.astral.sh/uv/getting-started/installation/). Run `uv run --no-project --python '>=3.11' "<absolute doctor.py path>" --agent <agent> --project "<consumer project dir>"` with the current agent ID (`claude-code`, `cursor`, or `codex`). The script prints one PASS, FAIL, or SKIP line per check and a fix under each failure. Exit 0 means no failures, 1 means a check failed, and 2 means invalid usage. Proceed immediately to Step 3.
+If `uv` is missing, the first fix is to [install uv](https://docs.astral.sh/uv/getting-started/installation/). Run `uv run --no-project --python '>=3.11' "<base>/scripts/doctor.py" --agent <agent> --project "<consumer project dir>"` with the current agent ID (`claude-code`, `cursor`, or `codex`). The script prints one JSON object: `{"schema_version": 1, "ok": bool, "checks": [{"name", "status": "pass"|"fail"|"skip", "detail", "fix"}]}`, where `fix` is non-empty only for failures. Exit 0 means `ok`, 1 means a check failed, and 2 means invalid usage. Parse the JSON; do not scrape text. Proceed immediately to Step 3.
 
 ## Step 3 — Check the current session
 
@@ -23,8 +23,8 @@ Check whether the `unifi` MCP tools are available in this session, including the
 
 ## Step 4 — Report the results
 
-Give the user a short table with check, status, and finding, including the current session. If any checks failed, proceed immediately to Step 5. Otherwise finish here.
+Render the JSON checks as a short table with name, status, and detail, plus a row for the current session. Show the fix beneath each failed check. If any checks failed, proceed immediately to Step 5. Otherwise finish here.
 
 ## Step 5 — Offer repairs
 
-For each failure, offer to run the matching step from guided setup in `references/setup.md`, using the loaded UniFi Network skill directory to resolve that guide. Wait for agreement before making changes. Do the local steps yourself and use the pane helper for secrets. Finish here.
+For each failure, offer to run the matching step from guided setup, loaded with `Read(file_path: "<base>/references/setup.md")`. Wait for agreement before making changes. Do the local steps yourself and use the pane helper for secrets. Finish here.

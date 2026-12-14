@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check configured UniFi access without changing setup. Exit 0/1/2 for pass/fail/usage."""
+"""Check configured UniFi access without changing setup.
+
+Prints one JSON object on stdout:
+  {"schema_version": 1, "ok": bool,
+   "checks": [{"name": str, "status": "pass"|"fail"|"skip", "detail": str, "fix": str}]}
+"fix" is empty unless status is "fail". "ok" is true when no check failed.
+Exit 0 when ok, 1 when a check failed, 2 on invalid usage (message on stderr).
+"""
 import argparse
 import base64
 import hashlib
@@ -36,6 +43,8 @@ SSH_ALIAS = "unifi"
 HOST_FIX = "Add or correct the Host unifi block in ~/.ssh/config with HostName matching UNIFI_NETWORK_HOST and User root."
 DEVICE_SSH = ("Open Network → Settings → System → Advanced → Device Authentication "
               "(or Devices → Device Updates and Settings → Device SSH Settings).")
+PIN_FIX = ("Pin the console certificate: follow the TLS pin step in guided setup, show the SHA-256 fingerprint "
+           "to the user once, and set UNIFI_NETWORK_SSL_FINGERPRINT in the MCP env.")
 INVALID = "AUTHENTICATION_FAILED_INVALID_CREDENTIALS"
 REENTER = ("Confirm the exact case-sensitive username in People and match UNIFI_NETWORK_USERNAME. "
            'Run in-pane.sh secret "<absolute password file>" "UniFi local admin password".')
@@ -73,7 +82,7 @@ def login_result(status, body):
         if isinstance(reason, FingerprintMismatch):
             return "certificate fingerprint mismatch", "Verify the console certificate and correct UNIFI_NETWORK_SSL_FINGERPRINT."
         return ("certificate verification failed" if isinstance(reason, ssl.SSLCertVerificationError) else "HTTPS request failed",
-                "Check the console HTTPS certificate and UNIFI_NETWORK_VERIFY_SSL.")
+                "Check the console HTTPS certificate, UNIFI_NETWORK_VERIFY_SSL and UNIFI_NETWORK_SSL_FINGERPRINT.")
     error = body.get("error")
     if status in (400, 401, 403) and INVALID in (body.get("code"), body.get("message"), error, mapping(error).get("code")):
         return "wrong username or password", REENTER
@@ -248,15 +257,24 @@ def https_checks(host, env, password):
         yield "console HTTPS", "TCP 443 unreachable", "Check UNIFI_NETWORK_HOST and the local route to the console."
         return
     yield "console HTTPS", "TCP 443 reachable", ""
+    verified = str(env.get("UNIFI_NETWORK_VERIFY_SSL", "")).lower() in ("true", "1", "yes", "on")
+    # unifi-network-mcp accepts 64 hex digits, optionally colon- or space-separated, with or without the openssl prefix.
+    raw = env.get("UNIFI_NETWORK_SSL_FINGERPRINT")
+    pin = re.sub(r"[\s:]", "", re.sub(r"(?i)^\s*sha256 fingerprint=", "", str(raw))).lower() if raw else None
+    if pin is not None and not re.fullmatch(r"[0-9a-f]{64}", pin):
+        yield "local login", "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint", PIN_FIX
+        return
+    if pin is None and not verified:
+        yield "local login", "console certificate not verified or pinned", PIN_FIX
+        return
     try:
         login = {"username": env["UNIFI_NETWORK_USERNAME"], "password": password.read_text().rstrip("\r\n")}
     except (OSError, UnicodeError):
         yield "local login", "password file unreadable", REENTER
         return
     context = ssl.create_default_context()
-    if str(env.get("UNIFI_NETWORK_VERIFY_SSL", "")).lower() not in ("true", "1", "yes", "on"):
+    if pin is not None:  # Like the MCP server, a pin replaces CA and hostname checks.
         context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
-    pin = str(env["UNIFI_NETWORK_SSL_FINGERPRINT"]).replace(":", "").lower() if "UNIFI_NETWORK_SSL_FINGERPRINT" in env else None
     opener = session(context, pin)
     authority = f"[{host}]:443" if ":" in host else f"{host}:443"
     status, body = request(opener, f"https://{authority}/api/auth/login", login)
@@ -293,9 +311,14 @@ def project_approval(project, agent):
         settings = mapping(json.loads((project / ".claude/settings.local.json").read_text()))
     except (OSError, json.JSONDecodeError, UnicodeError):
         settings = {}
-    return (("project servers enabled", "") if settings.get("enableAllProjectMcpServers") is True else
-            ("enableAllProjectMcpServers unset or false",
-             "Approve unifi at session start or set enableAllProjectMcpServers to true in .claude/settings.local.json."))
+    scoped = 'Set "enabledMcpjsonServers": ["unifi"] in .claude/settings.local.json.'
+    if settings.get("enableAllProjectMcpServers") is True:
+        return ("enableAllProjectMcpServers approves every server in .mcp.json",
+                'Remove enableAllProjectMcpServers and replace it with "enabledMcpjsonServers": ["unifi"] in .claude/settings.local.json.')
+    servers = settings.get("enabledMcpjsonServers")
+    if isinstance(servers, list) and "unifi" in servers:
+        return "unifi approved", ""
+    return "unifi is not approved", scoped
 
 def checks(project, agent):
     try:
@@ -347,11 +370,14 @@ def main():
     parser.add_argument("--agent", choices=CONFIG, required=True)
     args = parser.parse_args()
     results = {name: (detail, fix) for name, detail, fix in checks(args.project, args.agent)}
+    report = []
     for name in CHECKS:
         detail, fix = results.get(name, ("prerequisite failed", None))
-        status = "SKIP" if fix is None else "FAIL" if fix else "PASS"
-        print(f"{status} {name}: {detail}" + (f"\n  fix: {fix}" if fix else ""))
-    return int(any(fix for _, fix in results.values()))
+        status = "skip" if fix is None else "fail" if fix else "pass"
+        report.append({"name": name, "status": status, "detail": detail, "fix": fix or ""})
+    ok = all(check["status"] != "fail" for check in report)
+    print(json.dumps({"schema_version": 1, "checks": report, "ok": ok}))
+    return int(not ok)
 
 
 if __name__ == "__main__":

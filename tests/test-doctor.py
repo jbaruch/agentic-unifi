@@ -84,7 +84,7 @@ class DoctorTests(unittest.TestCase):
             password.write_text("fixture-secret\n")
             with patch.object(doctor.socket, "create_connection"), \
                  patch.object(doctor, "request", return_value=(403, {"code": doctor.INVALID})) as request:
-                results = list(doctor.https_checks(ENV["UNIFI_NETWORK_HOST"], ENV, password))
+                results = list(doctor.https_checks(ENV["UNIFI_NETWORK_HOST"], dict(ENV, UNIFI_NETWORK_VERIFY_SSL="true"), password))
         self.assertEqual([name for name, _, _ in results], ["console HTTPS", "local login"])
         self.assertEqual(request.call_count, 1)
         self.assertNotIn("fixture-secret", str(results))
@@ -101,11 +101,11 @@ class DoctorTests(unittest.TestCase):
 
         def connect(connection):
             self.assertEqual((connection.host, connection.port), ("2001:db8::1", 443))
-            self.assertTrue(connection._context.check_hostname)
             connection.sock = tls
 
-        env = dict(ENV, UNIFI_NETWORK_VERIFY_SSL="true",
-                   UNIFI_NETWORK_SSL_FINGERPRINT=doctor.hashlib.sha256(b"fixture certificate").hexdigest())
+        digest = doctor.hashlib.sha256(b"fixture certificate").hexdigest().upper()
+        env = dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="sha256 Fingerprint=" + ":".join(
+            digest[i:i + 2] for i in range(0, 64, 2)))
         with patch.object(doctor.socket, "create_connection"), \
              patch.object(doctor.http.client.HTTPSConnection, "connect", connect):
             password = Mock(**{"read_text.return_value": "fixture-secret"})
@@ -124,6 +124,37 @@ class DoctorTests(unittest.TestCase):
             failed = list(doctor.https_checks("2001:db8::1", env, password))
             self.assertEqual(failed[-1][:2], ("local login", "certificate fingerprint mismatch"))
             tls.sendall.assert_not_called()
+
+    def test_unverified_console_fails_closed_before_credentials(self):
+        password = Mock()
+        for env, detail in ((ENV, "console certificate not verified or pinned"),
+                            (dict(ENV, UNIFI_NETWORK_VERIFY_SSL="false"), "console certificate not verified or pinned"),
+                            (dict(ENV, UNIFI_NETWORK_SSL_FINGERPRINT="abc"), "UNIFI_NETWORK_SSL_FINGERPRINT is not a SHA-256 fingerprint")):
+            with self.subTest(env=env), patch.object(doctor.socket, "create_connection"), \
+                 patch.object(doctor, "request") as request:
+                results = list(doctor.https_checks("example.lan", env, password))
+            self.assertEqual(results[-1][:2], ("local login", detail))
+            self.assertIn("TLS pin step", results[-1][2])
+            request.assert_not_called()
+            password.read_text.assert_not_called()
+
+    def test_claude_approval_is_scoped_to_unifi(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            settings = project / ".claude/settings.local.json"
+            settings.parent.mkdir()
+            for content, passes in (({"enabledMcpjsonServers": ["unifi"]}, True),
+                                    ({"enabledMcpjsonServers": ["other"]}, False),
+                                    ({"enableAllProjectMcpServers": True}, False),
+                                    ({"enableAllProjectMcpServers": True, "enabledMcpjsonServers": ["unifi"]}, False),
+                                    ({}, False)):
+                settings.write_text(json.dumps(content))
+                with self.subTest(content=content):
+                    detail, fix = doctor.project_approval(project, "claude-code")
+                    self.assertEqual(fix == "", passes)
+                    if "enableAllProjectMcpServers" in content:
+                        self.assertIn('"enabledMcpjsonServers": ["unifi"]', fix)
+            self.assertEqual(doctor.project_approval(project, "cursor")[1], None)
 
     def test_target_mismatches_skip_probes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -273,8 +304,14 @@ class DoctorTests(unittest.TestCase):
                     Path(directory, ".mcp.json").write_text(json.dumps({"mcpServers": {"unifi": server}}))
                     with self.subTest(server=server), redirect_stdout(output):
                         self.assertEqual(doctor.main(), 1)
-                        for row in ("FAIL uvx:", "FAIL MCP registration:", "SKIP local login:", "SKIP device SSH:"):
-                            self.assertIn(row, output.getvalue())
+                    report = json.loads(output.getvalue())
+                    self.assertEqual((report["schema_version"], report["ok"]), (1, False))
+                    status = {check["name"]: check["status"] for check in report["checks"]}
+                    self.assertEqual(len(status), len(doctor.CHECKS))
+                    for name, expected in (("uvx", "fail"), ("MCP registration", "fail"),
+                                           ("local login", "skip"), ("device SSH", "skip")):
+                        self.assertEqual(status[name], expected)
+                    self.assertTrue(all(set(c) == {"name", "status", "detail", "fix"} for c in report["checks"]))
 
 
 if __name__ == "__main__":
