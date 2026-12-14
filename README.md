@@ -12,10 +12,10 @@ The plugin is distributed through ACR, the [Agentic Context Registry](https://gi
 brew install jbaruch/agentic-context-registry/acr
 ```
 
-From your project, install the plugin for `claude-code`, `codex`, or `cursor`:
+From your project, install the plugin. ACR detects your agents:
 
 ```sh
-acr install jbaruch/agentic-unifi --agent claude-code
+acr install jbaruch/agentic-unifi
 ```
 
 If you use a fork, replace `jbaruch` with the fork's owner.
