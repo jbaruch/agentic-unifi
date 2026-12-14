@@ -73,12 +73,17 @@ Host unifi
 
 ## Smoke test
 
-1. In a fresh agent session, ask the agent to call `unifi_list_devices` and check that it returns your inventory. On HTTP 403, see [API behavior in the field notes](field-notes.md#api-behavior).
-2. Run `ssh unifi ubnt-device-info`. Check that it returns console information without asking for the console SSH password. If your firmware lacks `ubnt-device-info`, use `ssh unifi` to verify key login. Check key login to each switch or AP you want the agent to reach.
+1. In a fresh agent session, ask the agent to call `unifi_list_devices` and check that it returns your inventory. On HTTP 403, see [controller REST in the field notes](field-notes.md#controller-rest).
+2. Run `ssh -o BatchMode=yes unifi true`. Expect exit status 0. Check key login to each switch or AP you want the agent to reach.
+
+## Troubleshoot console SSH
+
+1. Confirm **Settings → Control Plane → Console → SSH** is on. Console SSH is separate from Network device SSH. On refusal or timeout, check the alias host, local route, and TCP port 22 reachability. Verify a changed host fingerprint through a trusted channel before updating `known_hosts`.
+2. Test the console password once interactively with `ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive unifi`. Enter it locally and exit after login. Check the alias uses `root` and the console SSH password if authentication fails.
+3. Run `ssh -vv -o BatchMode=yes unifi true`. Check the offered identity and whether the console accepts its key type. If the key is refused, use the password session to check root ownership and modes `700` for `/root/.ssh` and `600` for `/root/.ssh/authorized_keys`. Firmware upgrades can erase the key. Re-add the public key if missing and repeat the batch test.
 
 ## Warnings
 
 - Root SSH changes can break connectivity or brick hardware.
 - Provisioning can overwrite manual device changes.
-- Firmware upgrades can erase console SSH keys.
 - Local modifications may affect support or warranty.
