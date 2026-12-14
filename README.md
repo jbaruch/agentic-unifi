@@ -12,7 +12,7 @@ From your consumer project, use the repository owner and release tag, then choos
 acr install 'github:<owner>/agentic-unifi@<tag>' --agent '<agent>'
 ```
 
-Complete the [one-time MCP and SSH setup](skills/unifi-network/references/setup.md) for your agent.
+Ask your agent to set up UniFi Network access. It runs the [guided setup](skills/unifi-network/references/setup.md) and gives you the console steps that need your input.
 
 ## How to use
 
