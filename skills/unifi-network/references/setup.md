@@ -9,7 +9,7 @@ Follow the [uv installation instructions](https://docs.astral.sh/uv/getting-star
 ## Prepare credentials
 
 1. Open your console locally and use its Admins screen to add a dedicated local-only admin, such as `mcp-admin`. Set a local username and password without UI.com SSO or MFA. Grant Network write permissions. Backups can require Full Admin. The minimum role for all writes is unverified. [UniFi admin setup](https://help.ui.com/hc/en-us/articles/28692158912279-Adding-Admins-in-UniFi)
-2. Optionally open **Settings → Control Plane → Integrations → Create New API Key**. Some builds show **Integrations** directly in Network. The key adds DPI and some firewall operations. Keep the local admin configured for session-based writes and historical reads. [UniFi API key setup](https://help.ui.com/hc/en-us/articles/45659771676695-Automate-Hotspot-Guest-Management)
+2. To create the optional API key, open **Settings → Control Plane → Integrations → Create New API Key**. Some builds show **Integrations** directly in Network. If the menu entry is missing, open `https://<console>/network/default/integrations` on your local console. Replace `<console>` with your console host. The key adds DPI and some firewall operations. Keep the local admin configured for session-based writes and historical reads. [UniFi API key setup](https://help.ui.com/hc/en-us/articles/45659771676695-Automate-Hotspot-Guest-Management)
 3. Create a file for the password and, if you made a key, a separate file for the key. Store them outside the project. Set each file to mode `600` with `chmod 600` before entering its secret. Put only the secret value in each file. Use the absolute file paths in the agent config.
 
 ## Register the MCP server
@@ -73,7 +73,7 @@ Host unifi
 
 ## Smoke test
 
-1. In a fresh agent session, ask the agent to call `unifi_list_devices` and check that it returns your inventory. On HTTP 403, see the known quirks in the skill.
+1. In a fresh agent session, ask the agent to call `unifi_list_devices` and check that it returns your inventory. On HTTP 403, see [API behavior in the field notes](field-notes.md#api-behavior).
 2. Run `ssh unifi ubnt-device-info`. Check that it returns console information without asking for the console SSH password. If your firmware lacks `ubnt-device-info`, use `ssh unifi` to verify key login. Check key login to each switch or AP you want the agent to reach.
 
 ## Warnings
