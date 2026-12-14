@@ -1,0 +1,10 @@
+schemaVersion: 1
+name: jbaruch/agentic-unifi
+version: 0.1.0
+description: Operate a UniFi Network system from coding agents via MCP and SSH.
+source:
+  repository: https://github.com/jbaruch/agentic-unifi
+artifacts:
+  skills:
+    - id: unifi-network
+      path: skills/unifi-network
