@@ -6,3 +6,5 @@
 /CLAUDE.md
 .factory-input/
 .env
+__pycache__/
+*.pyc
