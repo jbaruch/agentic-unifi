@@ -7,6 +7,8 @@ description: Operate a UniFi Network system (gateway, switches, APs, clients, Wi
 
 Process steps in order. Do not skip ahead.
 
+For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for improvements use `Skill(skill: "unifi-network-upgrade")`. Skip this routing when either skill loads this protocol.
+
 ## Step 1 — Read the site notebook and check required SSH
 
 - Read the standing findings file before inspecting or changing the site.

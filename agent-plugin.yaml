@@ -8,3 +8,7 @@ artifacts:
   skills:
     - id: unifi-network
       path: skills/unifi-network
+    - id: unifi-network-health
+      path: skills/unifi-network-health
+    - id: unifi-network-upgrade
+      path: skills/unifi-network-upgrade
