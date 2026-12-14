@@ -245,13 +245,14 @@ def check_ssh(host, network):
         code = ssh_tool("ssh-keygen", "-F", ip)[0] if known_hosts.exists() else 1
     except (KeyError, OSError):
         code = 255
-    host_key_options = ()
+    # Old Dropbear builds sign only with ssh-rsa; allow it on every probe, not just the first.
+    host_key_options = ("-oHostKeyAlgorithms=+ssh-rsa",)
     if code == 1:
         detail, fix = trust_device_key(ip, device["x_ssh_hostkey_fingerprint"], known_hosts)
         if fix:
             yield "device SSH", detail, fix
             return
-        host_key_options = ("-oHostKeyAlgorithms=ssh-rsa", "-oUserKnownHostsFile=~/.ssh/known_hosts", "-oGlobalKnownHostsFile=none")
+        host_key_options += ("-oUserKnownHostsFile=~/.ssh/known_hosts", "-oGlobalKnownHostsFile=none")
     elif code:
         yield "device SSH", "could not look up the device host key", "Check OpenSSH and access to ~/.ssh/known_hosts."
         return

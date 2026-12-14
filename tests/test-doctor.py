@@ -239,7 +239,7 @@ class DoctorTests(unittest.TestCase):
         key_tool.assert_called_once_with("ssh-keygen", "-F", DEVICE_IP)
         ssh.assert_any_call("-oStrictHostKeyChecking=yes", "--", "unifi", "true")
         self.assertIn("-oStrictHostKeyChecking=yes", ssh.call_args.args)
-        self.assertNotIn("-oHostKeyAlgorithms=ssh-rsa", ssh.call_args.args)
+        self.assertIn("-oHostKeyAlgorithms=+ssh-rsa", ssh.call_args.args)
         self.assertEqual(ssh.call_args.args[-5:], ("-l", "device-admin", "--", DEVICE_IP, "true"))
         self.assertFalse(any("StrictHostKeyChecking" in option for option in doctor.SSH))
         self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
@@ -258,7 +258,7 @@ class DoctorTests(unittest.TestCase):
                 return next(responses)
             self.assertEqual(known_hosts.read_text(), existing + "\n" + HOST_KEY_LINE)
             self.assertIn("-oStrictHostKeyChecking=yes", args)
-            self.assertIn("-oHostKeyAlgorithms=ssh-rsa", args)
+            self.assertIn("-oHostKeyAlgorithms=+ssh-rsa", args)
             self.assertEqual(args[-3:], ("--", DEVICE_IP, "true"))
             return 0, "", ""
 
