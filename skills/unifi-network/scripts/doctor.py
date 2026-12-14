@@ -38,8 +38,8 @@ from urllib.request import (
 CONFIG = {"claude-code": ".mcp.json", "cursor": ".cursor/mcp.json", "codex": "~/.codex/config.toml"}
 CHECKS = ("uvx", "MCP registration", "Claude approval", "erase tools", "password file", "API key file",
           "console HTTPS", "local login", "Network access", "Network write", "console SSH", "device SSH")
-ERASE_GATES = ("UNIFI_POLICY_NETWORK_DESTRUCTIVE", "UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE",
-               "UNIFI_POLICY_NETWORK_SYSTEM_DESTRUCTIVE")
+TRUTHY = ("true", "1", "yes", "on")
+ERASE_CATEGORIES = ("CLIENTS", "SYSTEM")
 ADMIN = "In People, set the local admin's Network role to Full Admin."
 SSH_ALIAS = "unifi"
 HOST_FIX = "Add or correct the Host unifi block in ~/.ssh/config with HostName matching UNIFI_NETWORK_HOST and User root."
@@ -63,6 +63,14 @@ def rows(value):
 def parse_server(agent, source):
     config, key = (tomllib.loads(source), "mcp_servers") if agent == "codex" else (json.loads(source), "mcpServers")
     return mapping(mapping(mapping(config).get(key)).get("unifi"))
+
+def erase_gate_open(env, category):
+    """Mirror unifi-core's gate: a non-empty category variable wins over the server one."""
+    value = str(env.get(f"UNIFI_POLICY_NETWORK_{category}_DESTRUCTIVE") or "").strip()
+    if not value:
+        value = str(env.get("UNIFI_POLICY_NETWORK_DESTRUCTIVE") or "").strip()
+    return value.lower() in TRUTHY
+
 
 def secret_status(path):
     if path is None:
@@ -343,11 +351,13 @@ def checks(project, agent):
         return
     yield "MCP registration", "unifi registered with a package pin", ""
     yield "Claude approval", *project_approval(project, agent)
-    if any(str(env.get(gate, "")).strip().lower() == "true" for gate in ERASE_GATES):
+    closed = [category.lower() for category in ERASE_CATEGORIES if not erase_gate_open(env, category)]
+    if not closed:
         yield "erase tools", "destructive gate enabled in config", ""
     else:
-        yield ("erase tools", "destructive gate disabled in config",
-               f'Add "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" to the unifi env in {CONFIG[agent]}, then restart the agent session.')
+        yield ("erase tools", f"destructive gate closed for {', '.join(closed)}",
+               f'Set "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" in the unifi env in {CONFIG[agent]}, remove category '
+               '*_DESTRUCTIVE overrides that are not true, then restart the agent session.')
     password = None
     for label, variable in (("password file", "UNIFI_NETWORK_PASSWORD_FILE"), ("API key file", "UNIFI_NETWORK_API_KEY_FILE")):
         is_password = label == "password file"

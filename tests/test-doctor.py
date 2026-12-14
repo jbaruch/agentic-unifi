@@ -191,8 +191,12 @@ class DoctorTests(unittest.TestCase):
                 ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "false"}, "fail"),
                 ({"UNIFI_POLICY_NETWORK_DELETE": "true", "UNIFI_POLICY_DESTRUCTIVE": "true"}, "fail"),
                 ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true"}, "pass"),
-                ({"UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": "true"}, "pass"),
-                ({"UNIFI_POLICY_NETWORK_SYSTEM_DESTRUCTIVE": "true"}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": " Yes "}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "1"}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": "true"}, "fail"),
+                ({"UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": "on", "UNIFI_POLICY_NETWORK_SYSTEM_DESTRUCTIVE": "true"}, "pass"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true", "UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": "false"}, "fail"),
+                ({"UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true", "UNIFI_POLICY_NETWORK_CLIENTS_DESTRUCTIVE": ""}, "pass"),
             ):
                 server = dict(SERVER, env=ENV | gates)
                 path.write_text(json.dumps({"mcpServers": {"unifi": server}}))
@@ -204,7 +208,8 @@ class DoctorTests(unittest.TestCase):
                     check = next(check for check in report["checks"] if check["name"] == "erase tools")
                     self.assertEqual(check["status"], expected)
                     self.assertEqual(check["fix"], "" if expected == "pass" else (
-                        'Add "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" to the unifi env in .mcp.json, then restart the agent session.'))
+                        'Set "UNIFI_POLICY_NETWORK_DESTRUCTIVE": "true" in the unifi env in .mcp.json, remove category '
+                        '*_DESTRUCTIVE overrides that are not true, then restart the agent session.'))
 
     def device_ssh_fixture(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
