@@ -9,6 +9,7 @@
 
 ## Inventory, topology and access
 
+- For an unknown device host key, compare the MD5 fingerprint from `ssh-keyscan -t rsa <ip> | ssh-keygen -E md5 -lf -` with the device's `x_ssh_hostkey_fingerprint` before adding the key. Never accept an unverified key. On mismatch, use the MAC/address-churn check below.
 - A changed device host key is often address churn: confirm the device's self-reported MAC (`ip link show br0`) matches the controller record before updating `known_hosts`.
 - Join `unifi_list_wlans` to `unifi_list_networks` by network ID. Map each WLAN's VLAN, security, PMF and bands to observed client associations from `unifi_list_clients`. Compare intended clientele with per-client band and Wi-Fi capabilities before tuning or migrating.
 - Identify ambiguous clients using hostname/model hints, vendor prefix on globally assigned addresses, WLAN, traffic and the timing of a user-observed reconnect. Private/randomized addresses can change by WLAN and vendor guesses can mislabel device type. Verify identity before `unifi_rename_client`.

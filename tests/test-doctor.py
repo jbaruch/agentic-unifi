@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Offline fixture tests for the UniFi Doctor."""
+import base64
+import hashlib
 import importlib.util
 import json
 import sys
@@ -8,7 +10,7 @@ import unittest
 from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/unifi-network/scripts/doctor.py"
 SPEC = importlib.util.spec_from_file_location("doctor", SCRIPT)
@@ -26,6 +28,10 @@ args = ["unifi-network-mcp==1.2.3"]
 UNIFI_NETWORK_HOST = "example.lan"
 UNIFI_NETWORK_USERNAME = 'local-admin'
 """
+DEVICE_IP = "192.0.2.2"
+HOST_KEY_BLOB = b"fixture RSA host key"
+HOST_KEY_LINE = f"{DEVICE_IP} ssh-rsa {base64.b64encode(HOST_KEY_BLOB).decode()}\n"
+FINGERPRINT = hashlib.md5(HOST_KEY_BLOB).digest().hex(":").upper()
 
 
 class DoctorTests(unittest.TestCase):
@@ -132,23 +138,116 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any(name == "password file" and fix.startswith("Move") for name, _, fix in results))
         self.assertTrue(any(name == "console SSH" and "Host unifi" in fix for name, _, fix in results))
 
-    def test_one_online_switch_with_matching_key(self):
-        with tempfile.TemporaryDirectory() as directory:
-            identity = Path(directory) / "test-key"
-            identity.with_suffix(".pub").write_text("ssh-ed25519 Zml4dHVyZQ== local-comment")
-            settings = {"x_ssh_enabled": True, "x_ssh_username": "device-admin",
-                        "x_ssh_keys": [{"key": "Zml4dHVyZQ==", "type": "ssh-ed25519"}]}
-            inventory = [{"type": "uap", "ip": "192.0.2.1", "state": 1},
-                         {"type": "usw", "ip": "192.0.2.2", "state": 1}]
-            config = f"hostname example.lan\nuser root\nidentityfile {identity}\n"
-            with patch.object(doctor, "ssh", side_effect=[(0, config, ""), (0, "", ""), (0, "", "")]) as ssh:
-                results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+    def device_ssh_fixture(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(doctor, "getpwuid", return_value=Mock(pw_dir=directory)))
+        identity = Path(directory, "test-key")
+        identity.with_suffix(".pub").write_text("ssh-ed25519 Zml4dHVyZQ== local-comment")
+        settings = {"x_ssh_enabled": True, "x_ssh_username": "device-admin",
+                    "x_ssh_keys": [{"key": "Zml4dHVyZQ==", "type": "ssh-ed25519"}]}
+        inventory = [
+            {"type": "uap", "ip": "192.0.2.1", "state": 1, "x_ssh_hostkey_fingerprint": FINGERPRINT},
+            {"type": "usw", "ip": "192.0.2.3", "state": 1},
+            {"type": "usw", "ip": DEVICE_IP, "state": 1, "x_ssh_hostkey_fingerprint": FINGERPRINT},
+            {"type": "usw", "ip": "192.0.2.4", "state": 0, "x_ssh_hostkey_fingerprint": FINGERPRINT},
+        ]
+        config = f"hostname example.lan\nuser root\nidentityfile {identity}\n"
+        ssh = self.enterContext(patch.object(doctor, "ssh", side_effect=[(0, config, ""), (0, "", ""), (0, "", "")]))
+        key_tool = self.enterContext(patch.object(doctor, "ssh_tool"))
+        return inventory, settings, Path(directory, ".ssh", "known_hosts"), ssh, key_tool
+
+    def test_known_device_uses_strict_ssh(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        known_hosts.parent.mkdir()
+        known_hosts.write_text(HOST_KEY_LINE)
+        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
-        self.assertEqual(ssh.call_args.args[-5:], ("-l", "device-admin", "--", "192.0.2.2", "true"))
-        console_args, device_args = ssh.call_args_list[1].args, ssh.call_args_list[2].args
-        self.assertIn("-oStrictHostKeyChecking=yes", console_args)
-        self.assertIn("-oStrictHostKeyChecking=accept-new", device_args)
-        self.assertNotIn("-oStrictHostKeyChecking=accept-new", doctor.SSH)
+        key_tool.assert_called_once_with("ssh-keygen", "-F", DEVICE_IP)
+        ssh.assert_any_call("-oStrictHostKeyChecking=yes", "--", "unifi", "true")
+        self.assertIn("-oStrictHostKeyChecking=yes", ssh.call_args.args)
+        self.assertNotIn("-oHostKeyAlgorithms=ssh-rsa", ssh.call_args.args)
+        self.assertEqual(ssh.call_args.args[-5:], ("-l", "device-admin", "--", DEVICE_IP, "true"))
+        self.assertFalse(any("StrictHostKeyChecking" in option for option in doctor.SSH))
+        self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
+
+    def test_unknown_device_appends_matching_key_before_strict_ssh(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        known_hosts.parent.mkdir()
+        existing = "# existing entry without a trailing newline"
+        known_hosts.write_text(existing)
+        key_tool.side_effect = [(1, "", ""), (0, HOST_KEY_LINE, "")]
+        config, console, _ = ssh.side_effect
+        responses = iter((config, console))
+
+        def connect(*args):
+            if DEVICE_IP not in args:
+                return next(responses)
+            self.assertEqual(known_hosts.read_text(), existing + "\n" + HOST_KEY_LINE)
+            self.assertIn("-oStrictHostKeyChecking=yes", args)
+            self.assertIn("-oHostKeyAlgorithms=ssh-rsa", args)
+            self.assertEqual(args[-3:], ("--", DEVICE_IP, "true"))
+            return 0, "", ""
+
+        ssh.side_effect = connect
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+        self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
+        self.assertEqual(key_tool.call_args_list, [call("ssh-keygen", "-F", DEVICE_IP),
+                                                  call("ssh-keyscan", "-t", "rsa", "-T", "5", DEVICE_IP)])
+
+    def test_unknown_device_mismatch_fails_without_adding_key(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        inventory[2]["x_ssh_hostkey_fingerprint"] = ":".join(["00"] * 16)
+        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+        self.assertEqual(results[-1][:2], ("device SSH", "device host key does not match the controller record"))
+        self.assertIn("MAC/address-churn", results[-1][2])
+        key_tool.assert_called_once_with("ssh-keyscan", "-t", "rsa", "-T", "5", DEVICE_IP)
+        self.assertEqual(ssh.call_count, 2)
+        self.assertFalse(known_hosts.exists())
+
+    def test_first_verified_key_creates_known_hosts(self):
+        inventory, settings, known_hosts, _, key_tool = self.device_ssh_fixture()
+        key_tool.return_value = (0, HOST_KEY_LINE, "")
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+        self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
+        self.assertEqual(known_hosts.read_text(), HOST_KEY_LINE)
+        key_tool.assert_called_once_with("ssh-keyscan", "-t", "rsa", "-T", "5", DEVICE_IP)
+
+    def test_unavailable_or_invalid_scan_fails_without_adding_key(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        config, console, _ = ssh.side_effect
+        for scan, detail in (
+            ((255, "", "connection timed out"), "could not scan the device RSA host key"),
+            ((0, f"{DEVICE_IP} ssh-rsa !\n", ""), "could not fingerprint the device RSA host key"),
+        ):
+            with self.subTest(scan=scan):
+                ssh.reset_mock(side_effect=True)
+                ssh.side_effect = [config, console]
+                key_tool.return_value = scan
+                results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+                self.assertEqual(results[-1][:2], ("device SSH", detail))
+                self.assertTrue(results[-1][2])
+                self.assertFalse(known_hosts.exists())
+
+    def test_verified_key_save_error_stops_before_device_ssh(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        known_hosts.mkdir(parents=True)
+        key_tool.side_effect = [(1, "", ""), (0, HOST_KEY_LINE, "")]
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
+        self.assertEqual(results[-1][:2], ("device SSH", "could not save the verified device host key"))
+        self.assertTrue(results[-1][2])
+        self.assertEqual(ssh.call_count, 2)
+
+    def test_no_online_device_with_fingerprint_skips_device_ssh(self):
+        inventory, settings, known_hosts, ssh, key_tool = self.device_ssh_fixture()
+        results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory[1::2], settings)))
+        self.assertEqual(results[-1][0], "device SSH")
+        self.assertIn("fingerprint", results[-1][1])
+        self.assertIsNone(results[-1][2])
+        self.assertEqual(ssh.call_count, 2)
+        key_tool.assert_not_called()
+        self.assertFalse(known_hosts.exists())
 
     def test_invalid_registration_skips_probes(self):
         with tempfile.TemporaryDirectory() as directory:

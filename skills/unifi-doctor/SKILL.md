@@ -5,7 +5,7 @@ description: Check that UniFi Network agent access is set up, including the MCP 
 
 # UniFi Doctor
 
-Process steps in order. Do not skip ahead. Keep this read-only until the user agrees to a repair. The one exception: the doctor records a new device's host key on first contact (trust on first use). Console keys are never auto-trusted, and a changed key always fails.
+Process steps in order. Do not skip ahead. Keep this read-only until the user agrees to a repair, except that the doctor adds a new device's host key to `known_hosts` only after it matches the controller's recorded fingerprint. Console keys are never auto-trusted, and a mismatch always fails.
 
 ## Step 1 — Load the access skill
 

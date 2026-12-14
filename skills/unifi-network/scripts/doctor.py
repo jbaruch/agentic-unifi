@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check configured UniFi access without changing setup. Exit 0/1/2 for pass/fail/usage."""
 import argparse
+import base64
 import hashlib
 import http.client
+import ipaddress
 import json
 import re
 import shutil
@@ -12,7 +14,9 @@ import stat
 import subprocess
 import tomllib
 from http.cookiejar import CookieJar
+from os import getuid
 from pathlib import Path
+from pwd import getpwuid
 from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import (
@@ -133,12 +137,15 @@ def ssh_result(stderr, *, device=False):
                 "Open Settings → Control Plane → Console → SSH and enable SSH.")
     return "SSH probe failed", DEVICE_SSH if device else "Check the Host block and console SSH in guided setup."
 
-def ssh(*args):
+def ssh_tool(*args):
     try:
-        result = subprocess.run([*SSH, *args], check=False, capture_output=True, errors="replace", timeout=9)
+        result = subprocess.run(args, check=False, capture_output=True, errors="replace", timeout=9)
     except (subprocess.TimeoutExpired, OSError) as error:
-        return 1, "", "connection timed out" if isinstance(error, subprocess.TimeoutExpired) else "ssh unavailable"
+        return 255, "", "connection timed out" if isinstance(error, subprocess.TimeoutExpired) else "ssh unavailable"
     return result.returncode, result.stdout, result.stderr
+
+def ssh(*args):
+    return ssh_tool(*SSH, *args)
 
 def key_material(key):
     parts = key.split() if isinstance(key, str) else []
@@ -152,6 +159,28 @@ def public_key(identity):
     except (OSError, RuntimeError, UnicodeError):
         return ""
 
+def trust_device_key(ip, fingerprint, known_hosts):
+    code, output, _ = ssh_tool("ssh-keyscan", "-t", "rsa", "-T", "5", ip)
+    fields = output.split()
+    if code or len(fields) != 3 or fields[:2] != [ip, "ssh-rsa"]:
+        return "could not scan the device RSA host key", DEVICE_SSH + " Check device SSH reachability."
+    try:
+        digest = hashlib.md5(base64.b64decode(fields[2], validate=True)).digest().hex(":")
+    except ValueError:
+        return "could not fingerprint the device RSA host key", "Check the OpenSSH key scan and MD5 support."
+    if digest != fingerprint.lower():
+        return ("device host key does not match the controller record",
+                "Verify before trusting. Use the field-notes MAC/address-churn check.")
+    try:
+        known_hosts.parent.mkdir(mode=0o700, exist_ok=True)
+        with known_hosts.open("a+b") as keys:
+            keys.seek(max(0, keys.tell() - 1))
+            prefix = b"\n" if keys.read(1) not in (b"", b"\n") else b""
+            keys.write(prefix + (" ".join(fields) + "\n").encode("ascii"))
+    except OSError:
+        return "could not save the verified device host key", "Check access to ~/.ssh/known_hosts."
+    return "", ""
+
 def check_ssh(host, network):
     code, config, stderr = ssh("-G", "--", SSH_ALIAS)
     options = config.splitlines()
@@ -164,6 +193,13 @@ def check_ssh(host, network):
     if network is None:
         return
     inventory, settings = network
+    device = next((item for item in sorted(inventory, key=lambda item: item.get("type") != "usw")
+                   if item.get("ip") and item.get("state") == 1
+                   and isinstance(item.get("x_ssh_hostkey_fingerprint"), str)
+                   and item["x_ssh_hostkey_fingerprint"]), None)
+    if device is None:
+        yield "device SSH", "no online device with an address and a controller-recorded host key fingerprint", None
+        return
     username = settings.get("x_ssh_username")
     if settings.get("x_ssh_enabled") is not True or not isinstance(username, str) or not re.fullmatch(r"[\w.-]+", username):
         yield "device SSH", "SSH disabled or username unavailable", DEVICE_SSH + " Enable SSH and set its username."
@@ -174,16 +210,30 @@ def check_ssh(host, network):
     if identity is None:
         yield "device SSH", "no alias IdentityFile public key is installed", DEVICE_SSH + " Add the alias's IdentityFile .pub."
         return
-    for device in sorted(inventory, key=lambda item: item.get("type") != "usw"):
-        ip = device.get("ip")
-        if not ip or device.get("state") != 1:
-            continue
-        # Devices: trust on first use (deliberate). Device keys change with address churn; a changed key still fails.
-        code, _, stderr = ssh("-F", "/dev/null", "-oStrictHostKeyChecking=accept-new", "-oIdentitiesOnly=yes", "-i", identity,
-                              "-l", username, "--", str(ip), "true")
-        yield "device SSH", *(ssh_result(stderr, device=True) if code else ("configured key login works", ""))
+    ip = str(device["ip"])
+    try:
+        ipaddress.ip_address(ip if "%" not in ip else "")
+    except ValueError:
+        yield "device SSH", "device address is invalid", "Verify the device address in the controller inventory."
         return
-    yield "device SSH", "matching key configured; no online device with an address", None
+    try:
+        known_hosts = Path(getpwuid(getuid()).pw_dir, ".ssh", "known_hosts")
+        code = ssh_tool("ssh-keygen", "-F", ip)[0] if known_hosts.exists() else 1
+    except (KeyError, OSError):
+        code = 255
+    host_key_options = ()
+    if code == 1:
+        detail, fix = trust_device_key(ip, device["x_ssh_hostkey_fingerprint"], known_hosts)
+        if fix:
+            yield "device SSH", detail, fix
+            return
+        host_key_options = ("-oHostKeyAlgorithms=ssh-rsa", "-oUserKnownHostsFile=~/.ssh/known_hosts", "-oGlobalKnownHostsFile=none")
+    elif code:
+        yield "device SSH", "could not look up the device host key", "Check OpenSSH and access to ~/.ssh/known_hosts."
+        return
+    code, _, stderr = ssh("-F", "/dev/null", "-oStrictHostKeyChecking=yes", *host_key_options, "-oIdentitiesOnly=yes",
+                          "-i", identity, "-l", username, "--", ip, "true")
+    yield "device SSH", *(ssh_result(stderr, device=True) if code else ("configured key login works", ""))
 
 def https_checks(host, env, password):
     try:
