@@ -150,7 +150,7 @@ class DoctorTests(unittest.TestCase):
                                     ({}, False)):
                 settings.write_text(json.dumps(content))
                 with self.subTest(content=content):
-                    detail, fix = doctor.project_approval(project, "claude-code")
+                    fix = doctor.project_approval(project, "claude-code")[1]
                     self.assertEqual(fix == "", passes)
                     if "enableAllProjectMcpServers" in content:
                         self.assertIn('"enabledMcpjsonServers": ["unifi"]', fix)

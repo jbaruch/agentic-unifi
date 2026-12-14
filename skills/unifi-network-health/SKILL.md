@@ -13,6 +13,7 @@ Process steps in order. Do not skip ahead.
 - Follow its Steps 1–2. Exclude notebook “do not fix” items. If site access fails, report the blocker and finish here.
 - Follow unifi-network Step 3 throughout. Stay read-only until the user selects fixes.
 - Follow `Read(file_path: "<base>/references/audit-evidence.md")`, where `<base>` is the unifi-network skill directory (ACR: `acr__<owner>__agentic-unifi__unifi-network`). If unavailable, report the missing reference and finish here.
+- Load field notes with `Read(file_path: "<base>/references/field-notes.md")`.
 - Proceed to Step 2.
 
 ## Step 2 — Diagnose site problems

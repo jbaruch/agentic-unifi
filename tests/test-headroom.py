@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Offline tests for the upgrade headroom calculator."""
+import importlib.util
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/unifi-network-upgrade/scripts/headroom.py"
+SPEC = importlib.util.spec_from_file_location("headroom", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+headroom = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(headroom)
+
+PATH = {"hops": [
+    {"name": "client", "rate_mbps": 866, "wireless": True, "proposed_mbps": 1201},
+    {"name": "switch port", "rate_mbps": 1000, "wireless": False},
+    {"name": "mesh", "rate_mbps": 400, "wireless": True},
+]}
+
+
+class HeadroomTests(unittest.TestCase):
+    def test_default_factors_and_limiting_hop(self):
+        low, high = headroom.compute(PATH)["results"]
+        self.assertEqual(low["current"], {"limiting_hops": ["mesh"], "ceiling_mbps": 200})
+        self.assertEqual(low["proposed"], low["current"])
+        self.assertEqual((low["headroom_pct"], high["factor"], high["current"]["ceiling_mbps"]), (0, 0.65, 260))
+
+    def test_wired_cap_and_headroom(self):
+        data = {"hops": [{"name": "ap", "rate_mbps": 600, "wireless": True, "proposed_mbps": 1200},
+                         {"name": "uplink", "rate_mbps": 1000, "wireless": False}], "factors": [0.5]}
+        (result,) = headroom.compute(data)["results"]
+        self.assertEqual(result["current"], {"limiting_hops": ["ap"], "ceiling_mbps": 300})
+        self.assertEqual(result["proposed"], {"limiting_hops": ["ap"], "ceiling_mbps": 600})
+        self.assertEqual(result["headroom_pct"], 100)
+        data["hops"][0]["proposed_mbps"] = 4000
+        (result,) = headroom.compute(data)["results"]
+        self.assertEqual(result["proposed"], {"limiting_hops": ["uplink"], "ceiling_mbps": 1000})
+
+    def test_ties_are_reported(self):
+        data = {"hops": [{"name": "a", "rate_mbps": 1000, "wireless": False},
+                         {"name": "b", "rate_mbps": 1000, "wireless": False}], "factors": [0.5]}
+        self.assertEqual(headroom.compute(data)["results"][0]["current"]["limiting_hops"], ["a", "b"])
+
+    def test_invalid_input_exits_2_with_stderr(self):
+        for bad in ('{"hops": []}', '{"hops": [{"name": "a", "rate_mbps": 0, "wireless": false}]}',
+                    json.dumps(dict(PATH, factors=[1.5])), "[]", "not json"):
+            with self.subTest(bad=bad):
+                run = subprocess.run([sys.executable, str(SCRIPT)], input=bad, capture_output=True, text=True, check=False)
+                self.assertEqual(run.returncode, 2)
+                self.assertEqual(run.stdout, "")
+                self.assertIn("headroom.py:", run.stderr)
+
+    def test_cli_prints_json(self):
+        run = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(PATH), capture_output=True, text=True, check=False)
+        self.assertEqual((run.returncode, json.loads(run.stdout)["schema_version"]), (0, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()
