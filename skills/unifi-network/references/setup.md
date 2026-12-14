@@ -69,7 +69,7 @@ TLS certificate verification is off by default. In the server’s `env`, set `UN
 
 ## Run the doctor
 
-After MCP registration and any required SSH setup, run `Skill(skill: "unifi-doctor")` to check access, including MCP tool availability in the current session.
+After MCP registration and any required SSH setup, run `Skill(skill: "unifi-doctor")` to check access, including MCP tool availability in the current session. If `uv` is missing, [install uv](https://docs.astral.sh/uv/getting-started/installation/) first. The skill runs `uv run --no-project --python '>=3.11' "<absolute doctor.py path>" --agent <agent> --project "<consumer project dir>"`.
 
 UniFi OS can return HTTP 403 with `AUTHENTICATION_FAILED_INVALID_CREDENTIALS` for a wrong username or password, alongside HTTP 400 or 401 on other builds. Confirm the exact username in **People** and use the pane helper to re-enter the password.
 
