@@ -15,7 +15,7 @@ For a whole-site diagnosis use `Skill(skill: "unifi-network-health")`, or for im
 - If no path is known, ask once where the user wants to keep it, such as in a private notes repo. Continue if the path is pending.
 - Honor deliberate settings marked “do not fix.”
 - Check whether the `unifi` MCP tools are available. When the task needs console SSH, test `ssh -o BatchMode=yes unifi true`. When it needs device SSH, test key login with the provisioned device username.
-- If access is missing, run [guided setup](references/setup.md). Perform the local work yourself, give the user exact console clicks, and use the pane helper for secret entry and interactive commands. Never ask for a secret in chat. After registering MCP, tell the user to restart the agent session so it loads, then finish here.
+- If access is missing, run [guided setup](references/setup.md) and follow it.
 - Finish here if required SSH still fails. Return to this step if SSH becomes necessary later. Otherwise proceed to Step 2.
 
 ## Step 2 — Discover MCP tools

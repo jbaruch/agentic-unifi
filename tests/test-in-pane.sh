@@ -21,8 +21,18 @@ check 2 Usage secret "$scratch/secret"
 check 2 Usage secret '' Prompt
 check 2 Usage run bash
 check 2 Usage run --
+check 1 'existing directory' secret "$scratch/missing/secret" Prompt
+check 1 'existing directory' secret "$scratch" Prompt
 check 3 'No pane backend available.' secret "$scratch/secret file" 'Enter test value'
 [[ $output == *'bash -c '* && ! -e "$scratch/secret file" ]]
 check 3 'No pane backend available.' run -- /bin/bash -c '[[ $1 == "a b" ]]' bash 'a b'
 /bin/bash -c "${output#*$'\n'}"
-printf 'Passed argument validation and both pane fallback modes.\n'
+ln -s /bin/sleep "$scratch/sleep"
+ln -s /bin/rm "$scratch/rm"
+ln -s /usr/bin/mktemp "$scratch/mktemp"
+printf '%s\n' '#!/bin/bash' "[[ \$1 == split-window ]]" > "$scratch/tmux"
+chmod +x "$scratch/tmux"
+TMUX=mock TMPDIR="$scratch" UNIFI_PANE_TIMEOUT=1 check 124 'Pane did not report' run -- /bin/bash
+status_dirs=$(find "$scratch" -name 'unifi-pane.*' -print)
+[[ -z $status_dirs ]]
+printf 'Passed argument validation, destination checks, both fallback modes, and pane timeout cleanup.\n'
