@@ -35,7 +35,7 @@ DEVICE_SSH = ("Open Network → Settings → System → Advanced → Device Auth
 INVALID = "AUTHENTICATION_FAILED_INVALID_CREDENTIALS"
 REENTER = ("Confirm the exact case-sensitive username in People and match UNIFI_NETWORK_USERNAME. "
            'Run in-pane.sh secret "<absolute password file>" "UniFi local admin password".')
-SSH = ("ssh", "-oBatchMode=yes", "-oConnectTimeout=5", "-oStrictHostKeyChecking=accept-new",
+SSH = ("ssh", "-oBatchMode=yes", "-oConnectTimeout=5",
        "-oUpdateHostKeys=no", "-oControlPath=none", "-oClearAllForwardings=yes",
        "-oPermitLocalCommand=no", "-oForwardAgent=no", "-T")
 
@@ -159,7 +159,7 @@ def check_ssh(host, network):
         yield "console SSH", *(ssh_result(stderr) if code else
                                ("alias does not resolve to the configured console as root", HOST_FIX))
         return
-    code, _, stderr = ssh("--", SSH_ALIAS, "true")
+    code, _, stderr = ssh("-oStrictHostKeyChecking=yes", "--", SSH_ALIAS, "true")
     yield "console SSH", *(ssh_result(stderr) if code else ("key login works", ""))
     if network is None:
         return
@@ -178,7 +178,8 @@ def check_ssh(host, network):
         ip = device.get("ip")
         if not ip or device.get("state") != 1:
             continue
-        code, _, stderr = ssh("-F", "/dev/null", "-oIdentitiesOnly=yes", "-i", identity,
+        # Devices: trust on first use (deliberate). Device keys change with address churn; a changed key still fails.
+        code, _, stderr = ssh("-F", "/dev/null", "-oStrictHostKeyChecking=accept-new", "-oIdentitiesOnly=yes", "-i", identity,
                               "-l", username, "--", str(ip), "true")
         yield "device SSH", *(ssh_result(stderr, device=True) if code else ("configured key login works", ""))
         return

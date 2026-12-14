@@ -145,6 +145,10 @@ class DoctorTests(unittest.TestCase):
                 results = list(doctor.check_ssh(ENV["UNIFI_NETWORK_HOST"], (inventory, settings)))
         self.assertEqual(results[-1], ("device SSH", "configured key login works", ""))
         self.assertEqual(ssh.call_args.args[-5:], ("-l", "device-admin", "--", "192.0.2.2", "true"))
+        console_args, device_args = ssh.call_args_list[1].args, ssh.call_args_list[2].args
+        self.assertIn("-oStrictHostKeyChecking=yes", console_args)
+        self.assertIn("-oStrictHostKeyChecking=accept-new", device_args)
+        self.assertNotIn("-oStrictHostKeyChecking=accept-new", doctor.SSH)
 
     def test_invalid_registration_skips_probes(self):
         with tempfile.TemporaryDirectory() as directory:
