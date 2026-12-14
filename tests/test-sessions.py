@@ -39,6 +39,47 @@ class SessionTests(unittest.TestCase):
                 result = run(items)
                 self.assertEqual((result["sufficient"], result["uptime_pct"], result["gaps"]), (False, None, []))
 
+    def test_exclusion_covers_a_whole_gap(self):
+        raw = run([(0, 100), (200, 100)])
+        result = sessions.compute({"sessions": [{"start": 0, "duration": 100}, {"start": 200, "duration": 100}],
+                                   "gap_threshold_s": 60, "exclusions": [{"start": 100, "end": 200}]})
+        adjusted = result.pop("device_only")
+        self.assertEqual(result, raw)
+        self.assertEqual(adjusted, {"span_s": 200, "gaps": [], "gap_s": 0, "longest_gap_s": 0,
+                                    "uptime_pct": 100, "sufficient": True})
+
+    def test_overlapping_exclusions_split_a_gap(self):
+        data = {"sessions": [{"start": 0, "duration": 100}, {"start": 300, "duration": 100}],
+                "gap_threshold_s": 60,
+                "exclusions": [{"start": 180, "end": 250}, {"start": 150, "end": 200}]}
+        adjusted = sessions.compute(data)["device_only"]
+        self.assertEqual(adjusted, {"span_s": 300, "gap_s": 100, "longest_gap_s": 50,
+                                    "uptime_pct": 66.6667, "sufficient": True,
+                                    "gaps": [{"start": 100, "end": 150, "seconds": 50},
+                                             {"start": 250, "end": 300, "seconds": 50}]})
+
+    def test_exclusion_outside_observed_span(self):
+        data = {"sessions": [{"start": 0, "duration": 80}], "gap_threshold_s": 60,
+                "exclusions": [{"start": -80, "end": 0}]}
+        self.assertEqual(sessions.compute(data)["device_only"]["span_s"], 80)
+
+    def test_exclusion_covers_the_entire_observed_span(self):
+        data = {"sessions": [{"start": 0, "duration": 80}], "gap_threshold_s": 60,
+                "exclusions": [{"start": -10, "end": 90}]}
+        self.assertEqual(sessions.compute(data)["device_only"],
+                         {"span_s": 0, "gaps": [], "gap_s": 0, "longest_gap_s": 0,
+                          "uptime_pct": None, "sufficient": False})
+
+    def test_invalid_exclusions_exit_2_with_stderr(self):
+        for exclusions in ("null", "[null]", '[{"start": 1}]', '[{"start": true, "end": 2}]',
+                           '[{"start": 2, "end": 1}]', '[{"start": 0, "end": 1e999}]'):
+            with self.subTest(exclusions=exclusions):
+                data = '{"sessions": [], "gap_threshold_s": 0, "exclusions": ' + exclusions + '}'
+                done = subprocess.run([sys.executable, str(SCRIPT)], input=data, capture_output=True,
+                                      text=True, check=False)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertIn("exclusion", done.stderr)
+
     def test_invalid_input_exits_2_with_stderr(self):
         for bad in ('{"sessions": [], "gap_threshold_s": -1}', '{"sessions": [{"start": 1}], "gap_threshold_s": 1}',
                     '{"sessions": {}, "gap_threshold_s": 1}', "[]", "not json"):
