@@ -1,0 +1,8 @@
+# ACR-realized agent files (regenerate with `acr install`)
+/.claude/
+/.codex/
+/.cursor/
+/AGENTS.md
+/CLAUDE.md
+.factory-input/
+.env
