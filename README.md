@@ -13,7 +13,3 @@ acr install 'github:jbaruch/agentic-unifi@<tag>' --agent '<agent>'
 ```
 
 Complete the [one-time MCP and SSH setup](skills/unifi-network/references/setup.md) for your agent.
-
-| Skill | Use |
-| --- | --- |
-| [`unifi-network`](skills/unifi-network/SKILL.md) | Inspect and manage gateways, switches, APs, clients, Wi-Fi, VLANs, firewall rules, DNS, and VPNs. |
